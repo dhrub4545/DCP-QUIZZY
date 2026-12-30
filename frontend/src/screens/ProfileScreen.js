@@ -23,10 +23,18 @@ import {
   BookOpen,
   KeyRound,
   CheckCircle2,
+  DownloadCloud,
+  RefreshCw,
 } from 'lucide-react-native';
 import { changePasswordApi, fetchHistoryApi, setAuthToken } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import BottomTabBar from '../components/BottomTabBar';
+import UpdateModal from '../components/UpdateModal';
+import {
+  checkForAppUpdate,
+  getInstalledAppVersion,
+  getLastOtaCheckTime,
+} from '../services/otaUpdateService';
 import {
   getCachedUserProfile,
   setCachedUserProfile,
@@ -68,6 +76,13 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
   const [historyCount, setHistoryCount] = useState(initialCount);
   const [avgScore, setAvgScore] = useState(initialAvg);
 
+  // OTA App Update State
+  const installedVersion = useMemo(() => getInstalledAppVersion(), []);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [otaUpdateInfo, setOtaUpdateInfo] = useState(null);
+  const [otaModalVisible, setOtaModalVisible] = useState(false);
+  const [otaStatusText, setOtaStatusText] = useState('');
+
   const loadProfileStats = async () => {
     try {
       const data = await fetchHistoryApi();
@@ -100,8 +115,44 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
         setAvgScore(Math.round(totalAcc / history.length));
       }
       loadProfileStats();
+      getLastOtaCheckTime().then((ts) => {
+        if (ts) {
+          setOtaStatusText(`Last checked: ${new Date(ts).toLocaleDateString()}`);
+        }
+      });
     }, [])
   );
+
+  const handleCheckForUpdates = async () => {
+    try {
+      setCheckingUpdate(true);
+      const res = await checkForAppUpdate({ force: true });
+      if (res && res.updateAvailable) {
+        setOtaUpdateInfo(res);
+        setOtaModalVisible(true);
+        setOtaStatusText(`Update available: v${res.remoteInfo.version}`);
+      } else if (res && res.noReleasePublished) {
+        setOtaStatusText(`v${installedVersion.version} (No releases published yet)`);
+        Alert.alert(
+          'Up to Date',
+          `You are running QUIZZY v${installedVersion.version} (Build ${installedVersion.versionCode}). No newer APK release is published on GitHub yet.`
+        );
+      } else {
+        setOtaStatusText(`Up to date (v${installedVersion.version})`);
+        Alert.alert(
+          'Up to Date',
+          `You are already on the latest version of QUIZZY (v${installedVersion.version}).`
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        'Update Check Failed',
+        err?.message || 'Could not reach GitHub Releases. Please check your internet connection.'
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const handleChangePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
@@ -316,6 +367,40 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
           </TouchableOpacity>
         </View>
 
+        {/* App Version & GitHub OTA Update Section */}
+        <View style={[styles.cardSection, isGlass && styles.cardSectionGlass]}>
+          <View style={styles.cardHeaderRow}>
+            <DownloadCloud size={18} color={isGlass ? '#4f46e5' : '#818cf8'} style={{ marginRight: 6 }} />
+            <Text style={[styles.cardHeaderTitle, isGlass && { color: '#0f172a' }]}>App Updates (OTA)</Text>
+            <View style={[styles.versionTag, isGlass && styles.versionTagGlass]}>
+              <Text style={[styles.versionTagText, isGlass && { color: '#4f46e5' }]}>
+                v{installedVersion.version} ({installedVersion.versionCode})
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.cardHeaderSub, isGlass && { color: '#64748b' }]}>
+            {otaStatusText || 'Direct APK updates via GitHub Releases (zero server bandwidth)'}
+          </Text>
+
+          <TouchableOpacity
+            style={[styles.otaCheckBtn, isGlass && styles.otaCheckBtnGlass, checkingUpdate && { opacity: 0.7 }]}
+            onPress={handleCheckForUpdates}
+            disabled={checkingUpdate}
+            activeOpacity={0.8}
+          >
+            {checkingUpdate ? (
+              <ActivityIndicator size="small" color={isGlass ? '#4f46e5' : '#a5b4fc'} />
+            ) : (
+              <>
+                <RefreshCw size={15} color={isGlass ? '#4f46e5' : '#a5b4fc'} style={{ marginRight: 7 }} />
+                <Text style={[styles.otaCheckBtnText, isGlass && { color: '#4f46e5' }]}>
+                  Check for Updates
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+
         {/* Logout Section */}
         <View style={[styles.cardSection, isGlass && styles.cardSectionGlass]}>
           <TouchableOpacity
@@ -329,6 +414,12 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      <UpdateModal
+        visible={otaModalVisible}
+        updateInfo={otaUpdateInfo}
+        onClose={() => setOtaModalVisible(false)}
+      />
 
       {/* Fixed Bottom Navigation Footer Bar */}
       {!hideBottomBar && (
@@ -560,6 +651,40 @@ const styles = StyleSheet.create({
   logoutBtnGlass: {
     backgroundColor: '#fef2f2',
     borderColor: '#fecaca',
+  },
+  versionTag: {
+    marginLeft: 'auto',
+    backgroundColor: 'rgba(99, 102, 241, 0.16)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  versionTagGlass: {
+    backgroundColor: '#eef2ff',
+  },
+  versionTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#a5b4fc',
+  },
+  otaCheckBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(99, 102, 241, 0.14)',
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(99, 102, 241, 0.35)',
+  },
+  otaCheckBtnGlass: {
+    backgroundColor: '#eef2ff',
+    borderColor: '#c7d2fe',
+  },
+  otaCheckBtnText: {
+    color: '#a5b4fc',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });
 

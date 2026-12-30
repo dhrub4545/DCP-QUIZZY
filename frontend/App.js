@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, Platform, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import UpdateModal from './src/components/UpdateModal';
+import { checkForAppUpdate } from './src/services/otaUpdateService';
 
 import LoginScreen from './src/screens/LoginScreen';
 import MainScreen from './src/screens/MainScreen';
@@ -98,12 +100,46 @@ function AppNavigator() {
   );
 }
 
+function OtaUpdateController() {
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [modalVisible, setModalVisible] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await checkForAppUpdate({ force: false });
+        if (mounted && result && result.updateAvailable) {
+          setUpdateInfo(result);
+          setModalVisible(true);
+        }
+      } catch (err) {
+        console.warn('Silent OTA update check skipped:', err?.message);
+      }
+    }, 2500);
+
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  return (
+    <UpdateModal
+      visible={modalVisible}
+      updateInfo={updateInfo}
+      onClose={() => setModalVisible(false)}
+    />
+  );
+}
+
 export default function App() {
   return (
     <GlobalErrorBoundary>
       <SafeAreaProvider>
         <ThemeProvider>
           <AppNavigator />
+          <OtaUpdateController />
         </ThemeProvider>
       </SafeAreaProvider>
     </GlobalErrorBoundary>

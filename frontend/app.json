@@ -23,7 +23,10 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.dhrub4545.quizzy"
+      "package": "com.dhrub4545.quizzy",
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "ios": {
       "supportsTablet": true,
