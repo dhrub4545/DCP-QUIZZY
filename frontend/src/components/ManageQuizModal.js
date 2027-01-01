@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   View,
@@ -15,8 +15,11 @@ import { X, Plus, Edit2, Trash2, Check, HelpCircle, BookOpen, Layers } from 'luc
 import { addQuestionApi, updateQuestionApi, deleteQuestionApi, fetchQuizById } from '../services/api';
 import MarkdownRenderer from './MarkdownRenderer';
 import ZoomableImageCard from './ZoomableImageCard';
+import { useTheme } from '../context/ThemeContext';
 
 export default function ManageQuizModal({ visible, quiz, onClose, onQuizUpdated }) {
+  const { isGlass } = useTheme();
+  const styles = useMemo(() => createStyles(isGlass), [isGlass]);
   const [currentQuiz, setCurrentQuiz] = useState(quiz);
   const [loading, setLoading] = useState(false);
 
@@ -185,7 +188,7 @@ export default function ManageQuizModal({ visible, quiz, onClose, onQuizUpdated 
             </Text>
           </View>
           <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-            <X size={22} color="#94a3b8" />
+            <X size={22} color={isGlass ? '#475569' : '#94a3b8'} />
           </TouchableOpacity>
         </View>
 
@@ -260,7 +263,7 @@ export default function ManageQuizModal({ visible, quiz, onClose, onQuizUpdated 
                       <ZoomableImageCard
                         uri={item.questionImage || item.questionpic || item.image || item.question_image}
                         caption={`Question Diagram`}
-                        theme="dark"
+                        theme={isGlass ? 'light' : 'dark'}
                         style={{ marginTop: 8, marginBottom: 12 }}
                       />
                     ) : null}
@@ -296,7 +299,7 @@ export default function ManageQuizModal({ visible, quiz, onClose, onQuizUpdated 
                         <MarkdownRenderer
                           content={item.explanation}
                           explanationImage={item.cloudanary_link || item.cloudinary_link || item.explanationPic || item.explanationImage}
-                          theme="dark"
+                          theme={isGlass ? 'light' : 'dark'}
                         />
                       </View>
                     ) : null}
@@ -456,10 +459,10 @@ export default function ManageQuizModal({ visible, quiz, onClose, onQuizUpdated 
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (isGlass) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f3f6fc' : '#070b14',
   },
   header: {
     flexDirection: 'row',
@@ -468,9 +471,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 45,
     paddingBottom: 12,
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#0d1322',
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
   },
   headerLeft: {
     flexDirection: 'row',
@@ -480,7 +483,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     marginLeft: 8,
     flex: 1,
   },
@@ -493,9 +496,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#0d1322',
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
   },
   statItem: {
     flexDirection: 'row',
@@ -504,21 +507,21 @@ const styles = StyleSheet.create({
   statText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
     marginLeft: 6,
   },
   subjectBadge: {
-    backgroundColor: 'rgba(99, 102, 241, 0.2)',
+    backgroundColor: isGlass ? 'rgba(79, 70, 229, 0.1)' : 'rgba(99, 102, 241, 0.2)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#6366f1',
+    borderColor: isGlass ? '#4f46e5' : '#6366f1',
   },
   subjectBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
   },
   actionRow: {
     flexDirection: 'row',
@@ -530,12 +533,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#6366f1',
+    backgroundColor: isGlass ? '#4f46e5' : '#6366f1',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
@@ -560,7 +563,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#cbd5e1',
+    color: isGlass ? '#334155' : '#cbd5e1',
     marginTop: 12,
   },
   emptySub: {
@@ -575,13 +578,13 @@ const styles = StyleSheet.create({
     paddingBottom: 30,
   },
   questionCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
+    backgroundColor: isGlass ? '#ffffff' : '#161f32',
+    borderRadius: 14,
     padding: 12,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#334155',
-    elevation: 2,
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.1)',
+    elevation: isGlass ? 1 : 2,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -589,22 +592,22 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   numBadge: {
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f1f5f9' : '#0f172a',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
   },
   numBadgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
   },
   topicBadge: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#c084fc',
+    color: isGlass ? '#7c3aed' : '#c084fc',
     marginLeft: 8,
     flex: 1,
   },
@@ -619,7 +622,7 @@ const styles = StyleSheet.create({
   qText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     lineHeight: 22,
     marginBottom: 10,
   },
@@ -629,48 +632,48 @@ const styles = StyleSheet.create({
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f8fafc' : '#0f172a',
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 8,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : '#334155',
   },
   correctOptionRow: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: isGlass ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.15)',
     borderColor: '#10b981',
   },
   optLetter: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     width: 22,
   },
   correctOptLetter: {
-    color: '#10b981',
+    color: isGlass ? '#059669' : '#10b981',
   },
   optText: {
     fontSize: 13,
-    color: '#cbd5e1',
+    color: isGlass ? '#334155' : '#cbd5e1',
     flex: 1,
   },
   correctOptText: {
-    color: '#a7f3d0',
+    color: isGlass ? '#065f46' : '#a7f3d0',
     fontWeight: '600',
   },
   expBox: {
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f8fafc' : '#0f172a',
     padding: 10,
     borderRadius: 10,
     borderLeftWidth: 3,
-    borderLeftColor: '#6366f1',
+    borderLeftColor: isGlass ? '#4f46e5' : '#6366f1',
     marginTop: 8,
   },
   expTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
     marginBottom: 4,
   },
   formContainer: {
@@ -681,25 +684,25 @@ const styles = StyleSheet.create({
   formTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     marginBottom: 15,
   },
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#cbd5e1',
+    color: isGlass ? '#334155' : '#cbd5e1',
     marginBottom: 6,
     marginTop: 10,
   },
   input: {
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#161f32',
     borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 8,
+    borderColor: isGlass ? '#cbd5e1' : 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     marginBottom: 10,
   },
   textArea: {
@@ -714,7 +717,7 @@ const styles = StyleSheet.create({
   optInputLetter: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
     width: 24,
   },
   correctSelectorRow: {
@@ -724,13 +727,13 @@ const styles = StyleSheet.create({
   },
   letterChip: {
     flex: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#161f32',
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
     marginHorizontal: 3,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : 'rgba(255, 255, 255, 0.12)',
   },
   selectedLetterChip: {
     backgroundColor: '#10b981',
@@ -739,7 +742,7 @@ const styles = StyleSheet.create({
   letterChipText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
   },
   selectedLetterChipText: {
     color: '#ffffff',
@@ -751,22 +754,22 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: '#334155',
+    backgroundColor: isGlass ? '#e2e8f0' : '#334155',
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
     marginRight: 8,
   },
   cancelBtnText: {
-    color: '#cbd5e1',
+    color: isGlass ? '#334155' : '#cbd5e1',
     fontWeight: '600',
     fontSize: 14,
   },
   saveBtn: {
     flex: 2,
-    backgroundColor: '#6366f1',
+    backgroundColor: isGlass ? '#4f46e5' : '#6366f1',
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
     marginLeft: 8,
   },

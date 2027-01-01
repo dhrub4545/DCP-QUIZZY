@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   View,
@@ -11,8 +11,11 @@ import {
 } from 'react-native';
 import { Play, Clock, Shuffle, X, Layers, Filter, Search, CheckCircle2 } from 'lucide-react-native';
 import { fetchQuizById } from '../services/api';
+import { useTheme } from '../context/ThemeContext';
 
 export default function TestConfigModal({ visible, quiz, onClose, onStartTest }) {
+  const { isGlass } = useTheme();
+  const styles = useMemo(() => createStyles(isGlass), [isGlass]);
   const [currentQuiz, setCurrentQuiz] = useState(quiz);
   const [loadingQuizDetails, setLoadingQuizDetails] = useState(false);
 
@@ -169,7 +172,7 @@ export default function TestConfigModal({ visible, quiz, onClose, onStartTest })
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X color="#94a3b8" size={20} />
+              <X color={isGlass ? '#475569' : '#94a3b8'} size={20} />
             </TouchableOpacity>
           </View>
 
@@ -350,8 +353,8 @@ export default function TestConfigModal({ visible, quiz, onClose, onStartTest })
               <Switch
                 value={shuffleOptions}
                 onValueChange={setShuffleOptions}
-                trackColor={{ false: '#334155', true: '#6366f1' }}
-                thumbColor={shuffleOptions ? '#818cf8' : '#94a3b8'}
+                trackColor={{ false: isGlass ? '#cbd5e1' : '#334155', true: isGlass ? '#4f46e5' : '#6366f1' }}
+                thumbColor="#ffffff"
               />
             </View>
           </ScrollView>
@@ -369,21 +372,21 @@ export default function TestConfigModal({ visible, quiz, onClose, onStartTest })
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (isGlass) => StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    backgroundColor: isGlass ? 'rgba(15, 23, 42, 0.42)' : 'rgba(2, 6, 23, 0.78)',
     justifyContent: 'flex-end',
   },
   card: {
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f3f6fc' : '#070b14',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingTop: 16,
     paddingBottom: 20,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.12)',
   },
   header: {
     flexDirection: 'row',
@@ -391,42 +394,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
     paddingBottom: 10,
   },
   title: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
   },
   closeBtn: {
     padding: 6,
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#e2e8f0' : '#161f32',
     borderRadius: 16,
   },
   metaText: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     marginTop: 2,
   },
   section: {
     marginBottom: 14,
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 10,
+    backgroundColor: isGlass ? '#ffffff' : '#161f32',
+    borderRadius: 14,
+    padding: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.1)',
   },
   rowSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 10,
+    backgroundColor: isGlass ? '#ffffff' : '#161f32',
+    borderRadius: 14,
+    padding: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.1)',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -436,7 +439,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     marginLeft: 6,
   },
   chipRow: {
@@ -447,27 +450,27 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 8,
     paddingVertical: 7,
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f1f5f9' : '#0f172a',
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
   },
   chipActive: {
-    backgroundColor: 'rgba(99, 102, 241, 0.25)',
-    borderColor: '#818cf8',
+    backgroundColor: isGlass ? 'rgba(79, 70, 229, 0.12)' : 'rgba(99, 102, 241, 0.25)',
+    borderColor: isGlass ? '#4f46e5' : '#818cf8',
   },
   chipDisabled: {
     opacity: 0.4,
   },
   chipText: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
     fontWeight: '600',
   },
   chipTextActive: {
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
     fontWeight: '700',
   },
   chipTextDisabled: {
@@ -477,21 +480,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 8,
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f8fafc' : '#0f172a',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
   },
   customLabel: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
     marginRight: 8,
   },
   customInput: {
     flex: 1,
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     fontSize: 14,
     fontWeight: '700',
     paddingVertical: 4,
@@ -508,23 +511,23 @@ const styles = StyleSheet.create({
   },
   topicBadgeText: {
     fontSize: 11,
-    color: '#38bdf8',
+    color: isGlass ? '#0284c7' : '#38bdf8',
     fontWeight: '600',
   },
   topicSearchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f8fafc' : '#0f172a',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
     marginBottom: 8,
   },
   topicSearchInput: {
     flex: 1,
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     fontSize: 12.5,
     paddingVertical: 2,
   },
@@ -548,10 +551,10 @@ const styles = StyleSheet.create({
   topicChip: {
     paddingHorizontal: 9,
     paddingVertical: 5,
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f1f5f9' : '#0f172a',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
   },
   topicChipActive: {
     backgroundColor: '#3b82f6',
@@ -560,19 +563,19 @@ const styles = StyleSheet.create({
   topicChipText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
   },
   topicChipTextActive: {
     color: '#ffffff',
     fontWeight: '700',
   },
   startBtn: {
-    backgroundColor: '#6366f1',
+    backgroundColor: isGlass ? '#4f46e5' : '#6366f1',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 14,
     marginTop: 8,
   },
   startBtnText: {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   View,
@@ -30,8 +30,11 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { fetchQuizSourcesApi, generateCustomQuizApi } from '../services/api';
+import { useTheme } from '../context/ThemeContext';
 
 export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, onQuizCreated }) {
+  const { isGlass } = useTheme();
+  const styles = useMemo(() => createStyles(isGlass), [isGlass]);
   const [loadingSources, setLoadingSources] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [availableSources, setAvailableSources] = useState([]);
@@ -238,7 +241,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
               </View>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <X size={18} color="#94a3b8" />
+              <X size={18} color={isGlass ? '#475569' : '#94a3b8'} />
             </TouchableOpacity>
           </View>
 
@@ -255,7 +258,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
               >
                 <Dice5
                   size={14}
-                  color={distributionMode === 'random' ? '#ffffff' : '#94a3b8'}
+                  color={distributionMode === 'random' ? '#ffffff' : (isGlass ? '#64748b' : '#94a3b8')}
                 />
                 <Text
                   style={[
@@ -277,7 +280,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
               >
                 <Sliders
                   size={14}
-                  color={distributionMode === 'custom_counts' ? '#ffffff' : '#94a3b8'}
+                  color={distributionMode === 'custom_counts' ? '#ffffff' : (isGlass ? '#64748b' : '#94a3b8')}
                 />
                 <Text
                   style={[
@@ -301,7 +304,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                   <TouchableOpacity onPress={handleSelectAll} style={styles.quickSelectBtn}>
                     <Text style={styles.quickSelectText}>Select All</Text>
                   </TouchableOpacity>
-                  <Text style={{ color: '#475569', marginHorizontal: 4 }}>|</Text>
+                  <Text style={{ color: isGlass ? '#cbd5e1' : '#475569', marginHorizontal: 4 }}>|</Text>
                   <TouchableOpacity onPress={handleDeselectAll} style={styles.quickSelectBtn}>
                     <Text style={styles.quickSelectText}>Reset</Text>
                   </TouchableOpacity>
@@ -425,7 +428,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                     onPress={() => setDestinationCategory('standard')}
                     activeOpacity={0.8}
                   >
-                    <Shield size={14} color={destinationCategory === 'standard' ? '#ffffff' : '#94a3b8'} />
+                    <Shield size={14} color={destinationCategory === 'standard' ? '#ffffff' : (isGlass ? '#64748b' : '#94a3b8')} />
                     <Text style={[styles.destinationBtnText, destinationCategory === 'standard' && styles.destinationBtnTextActive]}>
                       Standard Quizzes
                     </Text>
@@ -439,7 +442,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                     onPress={() => setDestinationCategory('custom')}
                     activeOpacity={0.8}
                   >
-                    <UserCheck size={14} color={destinationCategory === 'custom' ? '#ffffff' : '#94a3b8'} />
+                    <UserCheck size={14} color={destinationCategory === 'custom' ? '#ffffff' : (isGlass ? '#64748b' : '#94a3b8')} />
                     <Text style={[styles.destinationBtnText, destinationCategory === 'custom' && styles.destinationBtnTextActive]}>
                       Custom Quizzes
                     </Text>
@@ -455,7 +458,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                   value={quizTitle}
                   onChangeText={setQuizTitle}
                   placeholder={defaultTitle}
-                  placeholderTextColor="#64748b"
+                  placeholderTextColor={isGlass ? '#94a3b8' : '#64748b'}
                 />
               </View>
 
@@ -501,7 +504,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                 <Switch
                   value={shuffleQuestions}
                   onValueChange={setShuffleQuestions}
-                  trackColor={{ false: '#334155', true: '#a855f7' }}
+                  trackColor={{ false: isGlass ? '#cbd5e1' : '#334155', true: '#a855f7' }}
                   thumbColor="#ffffff"
                 />
               </View>
@@ -516,7 +519,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                 <Switch
                   value={shuffleOptions}
                   onValueChange={setShuffleOptions}
-                  trackColor={{ false: '#334155', true: '#6366f1' }}
+                  trackColor={{ false: isGlass ? '#cbd5e1' : '#334155', true: '#6366f1' }}
                   thumbColor="#ffffff"
                 />
               </View>
@@ -531,7 +534,7 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
                 <Switch
                   value={saveAsQuiz}
                   onValueChange={setSaveAsQuiz}
-                  trackColor={{ false: '#334155', true: '#a855f7' }}
+                  trackColor={{ false: isGlass ? '#cbd5e1' : '#334155', true: '#a855f7' }}
                   thumbColor="#ffffff"
                 />
               </View>
@@ -567,20 +570,20 @@ export default function CustomQuizBuilderModal({ visible, onClose, onStartTest, 
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (isGlass) => StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: isGlass ? 'rgba(15, 23, 42, 0.42)' : 'rgba(2, 6, 23, 0.78)',
     justifyContent: 'flex-end',
   },
   modalContainer: {
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f3f6fc' : '#070b14',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '90%',
     minHeight: '75%',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.12)',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -588,11 +591,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#0d1322',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -603,44 +606,44 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: 'rgba(168, 85, 247, 0.15)',
+    backgroundColor: isGlass ? 'rgba(124, 58, 237, 0.1)' : 'rgba(168, 85, 247, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
     borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.3)',
+    borderColor: isGlass ? 'rgba(124, 58, 237, 0.25)' : 'rgba(168, 85, 247, 0.3)',
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
   },
   modalSubtitle: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     marginTop: 1,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f1f5f9' : '#161f32',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.12)',
   },
   modalBody: {
     padding: 14,
   },
   modeSwitcherContainer: {
     flexDirection: 'row',
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#e2e8f0' : '#161f32',
     padding: 3,
     borderRadius: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)',
   },
   modeBtn: {
     flex: 1,
@@ -651,12 +654,12 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   modeBtnActive: {
-    backgroundColor: '#a855f7',
+    backgroundColor: isGlass ? '#7c3aed' : '#a855f7',
   },
   modeBtnText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
     marginLeft: 5,
   },
   modeBtnTextActive: {
@@ -664,12 +667,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sectionCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 14,
+    backgroundColor: isGlass ? '#ffffff' : '#161f32',
+    borderRadius: 16,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.1)',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -680,11 +683,11 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
   },
   sectionDesc: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     marginBottom: 10,
     lineHeight: 16,
   },
@@ -697,7 +700,7 @@ const styles = StyleSheet.create({
   },
   quickSelectText: {
     fontSize: 11.5,
-    color: '#a855f7',
+    color: isGlass ? '#7c3aed' : '#c084fc',
     fontWeight: '700',
   },
   loadingBox: {
@@ -705,12 +708,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     fontSize: 12,
     marginTop: 8,
   },
   emptyText: {
-    color: '#64748b',
+    color: isGlass ? '#64748b' : '#94a3b8',
     fontSize: 12.5,
     fontStyle: 'italic',
     paddingVertical: 10,
@@ -723,65 +726,65 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
+    backgroundColor: isGlass ? '#f8fafc' : '#0f172a',
+    borderRadius: 12,
     padding: 10,
     borderWidth: 1.5,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#e2e8f0' : '#334155',
   },
   bookCardSelected: {
-    borderColor: '#a855f7',
-    backgroundColor: 'rgba(168, 85, 247, 0.08)',
+    borderColor: isGlass ? '#7c3aed' : '#a855f7',
+    backgroundColor: isGlass ? 'rgba(124, 58, 237, 0.06)' : 'rgba(168, 85, 247, 0.08)',
   },
   checkbox: {
     width: 20,
     height: 20,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: '#64748b',
+    borderColor: isGlass ? '#94a3b8' : '#64748b',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#1e293b',
   },
   checkboxSelected: {
-    backgroundColor: '#a855f7',
-    borderColor: '#a855f7',
+    backgroundColor: isGlass ? '#7c3aed' : '#a855f7',
+    borderColor: isGlass ? '#7c3aed' : '#a855f7',
   },
   bookTitle: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
   },
   bookSubject: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     marginTop: 1,
   },
   countBadge: {
-    backgroundColor: 'rgba(99, 102, 241, 0.15)',
+    backgroundColor: isGlass ? 'rgba(79, 70, 229, 0.08)' : 'rgba(99, 102, 241, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(99, 102, 241, 0.3)',
+    borderColor: isGlass ? 'rgba(79, 70, 229, 0.25)' : 'rgba(99, 102, 241, 0.3)',
   },
   countBadgeText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#818cf8',
+    color: isGlass ? '#4f46e5' : '#818cf8',
   },
   perBookInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#1e293b',
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#a855f7',
+    borderColor: isGlass ? '#7c3aed' : '#a855f7',
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   perBookInput: {
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     fontSize: 12,
     fontWeight: '700',
     width: 32,
@@ -789,7 +792,7 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   perBookInputLabel: {
-    color: '#a855f7',
+    color: isGlass ? '#7c3aed' : '#a855f7',
     fontSize: 10.5,
     fontWeight: '700',
     marginLeft: 2,
@@ -801,21 +804,21 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   presetChip: {
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f1f5f9' : '#0f172a',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
   },
   presetChipSelected: {
-    backgroundColor: '#a855f7',
-    borderColor: '#a855f7',
+    backgroundColor: isGlass ? '#7c3aed' : '#a855f7',
+    borderColor: isGlass ? '#7c3aed' : '#a855f7',
   },
   presetChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
   },
   presetChipTextSelected: {
     color: '#ffffff',
@@ -827,7 +830,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#cbd5e1',
+    color: isGlass ? '#334155' : '#cbd5e1',
     marginBottom: 4,
   },
   destinationRow: {
@@ -840,24 +843,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: isGlass ? '#f1f5f9' : '#0f172a',
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
   },
   destinationBtnActiveStandard: {
-    backgroundColor: '#6366f1',
-    borderColor: '#6366f1',
+    backgroundColor: isGlass ? '#4f46e5' : '#6366f1',
+    borderColor: isGlass ? '#4f46e5' : '#6366f1',
   },
   destinationBtnActiveCustom: {
-    backgroundColor: '#a855f7',
-    borderColor: '#a855f7',
+    backgroundColor: isGlass ? '#7c3aed' : '#a855f7',
+    borderColor: isGlass ? '#7c3aed' : '#a855f7',
   },
   destinationBtnText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: isGlass ? '#475569' : '#94a3b8',
     marginLeft: 4,
   },
   destinationBtnTextActive: {
@@ -865,13 +868,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   textInput: {
-    backgroundColor: '#0f172a',
-    borderRadius: 8,
+    backgroundColor: isGlass ? '#f8fafc' : '#0f172a',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#334155',
-    color: '#f8fafc',
+    borderColor: isGlass ? '#cbd5e1' : '#334155',
+    color: isGlass ? '#0f172a' : '#f8fafc',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
     fontSize: 13,
   },
   toggleRow: {
@@ -880,32 +883,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
     marginTop: 6,
   },
   toggleTitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: isGlass ? '#0f172a' : '#f8fafc',
   },
   toggleDesc: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: isGlass ? '#64748b' : '#94a3b8',
     marginTop: 2,
   },
   modalFooter: {
     padding: 14,
-    backgroundColor: '#1e293b',
+    backgroundColor: isGlass ? '#ffffff' : '#0d1322',
     borderTopWidth: 1,
-    borderTopColor: '#334155',
+    borderTopColor: isGlass ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
   },
   generateBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#a855f7',
+    backgroundColor: isGlass ? '#7c3aed' : '#a855f7',
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 14,
   },
   disabledBtn: {
     opacity: 0.5,

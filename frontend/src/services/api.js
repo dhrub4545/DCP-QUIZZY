@@ -207,4 +207,40 @@ export const changePasswordApi = async (passwordData) => {
   return response.data;
 };
 
+// User Collections APIs (lightweight question references stored in MongoDB, max 10 collections/user)
+export const fetchCollectionsApi = async () => {
+  const response = await api.get('/collections');
+  return response.data;
+};
+
+export const createCollectionApi = async (payload) => {
+  const response = await api.post('/collections', payload);
+  return response.data;
+};
+
+export const updateCollectionApi = async (id, payload) => {
+  const response = await api.put(`/collections/${id}`, payload);
+  return response.data;
+};
+
+export const deleteCollectionApi = async (id) => {
+  const response = await api.delete(`/collections/${id}`);
+  return response.data;
+};
+
+export const addQuestionToCollectionApi = async (collectionId, itemRef) => {
+  const response = await api.post(`/collections/${collectionId}/items`, itemRef);
+  return response.data;
+};
+
+export const removeQuestionFromCollectionApi = async (collectionId, itemRef) => {
+  const response = await api.delete(`/collections/${collectionId}/items`, { data: itemRef });
+  return response.data;
+};
+
+export const fetchCollectionByIdApi = async (collectionId) => {
+  const response = await api.get(`/collections/${collectionId}`);
+  return response.data;
+};
+
 export default api;

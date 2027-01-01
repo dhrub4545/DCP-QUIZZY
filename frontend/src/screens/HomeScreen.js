@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, memo, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, memo, useMemo, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
@@ -11,6 +11,9 @@ import {
   Modal,
   TextInput,
   Alert,
+  Platform,
+  Animated,
+  Easing,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -22,13 +25,13 @@ import {
   Target,
   Zap,
   TrendingUp,
-  CheckCircle2,
   ChevronRight,
   Lightbulb,
   X,
   SlidersHorizontal,
   Moon,
   Sun,
+  CheckCircle2,
 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { fetchQuizzes, createQuizApi, fetchHistoryApi } from '../services/api';
@@ -45,6 +48,18 @@ import {
   setCachedUserProfile,
 } from '../services/appStateCache';
 
+const DISPLAY_FONT = Platform.select({
+  ios: 'Avenir Next',
+  android: 'sans-serif-condensed',
+  default: 'sans-serif',
+});
+
+const HEADING_FONT = Platform.select({
+  ios: 'Avenir Next',
+  android: 'sans-serif-medium',
+  default: 'sans-serif',
+});
+
 function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideBottomBar = false }) {
   const { theme, isGlass, toggleTheme } = useTheme();
   const [quizzes, setQuizzes] = useState(getCachedQuizzes() || []);
@@ -52,6 +67,29 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
   const [loading, setLoading] = useState(!getCachedQuizzes());
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('Home');
+
+  // Subtle GPU-composited entrance animation (no blur lag or frame drops)
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(12)).current;
+
+  useEffect(() => {
+    if (!loading) {
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 340,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [loading, fadeAnim, slideAnim]);
 
   useEffect(() => {
     if (route?.params?.user) {
@@ -223,53 +261,67 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
     };
   }, [quizzes, historyList]);
 
+  const progressWidth = `${Math.min(Math.max(averageAccuracy, averageAccuracy > 0 ? 6 : 3), 100)}%`;
+
   return (
     <SafeAreaView
       edges={hideBottomBar ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
-      style={[styles.container, isGlass && styles.containerGlass]}
+      style={[styles.container, isGlass ? styles.containerLight : styles.containerDark]}
     >
-      {/* Header Bar */}
-      <View style={[styles.header, isGlass && styles.headerGlass]}>
-        <View style={{ flex: 1 }}>
+      {/* Ambient GPU-friendly backdrop glow orbs for translucent glass depth */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <View style={[styles.ambientOrb, styles.orbTopRight, isGlass ? styles.orbIndigoLight : styles.orbIndigoDark]} />
+        <View style={[styles.ambientOrb, styles.orbMidLeft, isGlass ? styles.orbCyanLight : styles.orbCyanDark]} />
+        <View style={[styles.ambientOrb, styles.orbBottomRight, isGlass ? styles.orbEmeraldLight : styles.orbVioletDark]} />
+      </View>
+
+      {/* Frosted Glass Header Bar */}
+      <View style={[styles.header, isGlass ? styles.headerLight : styles.headerDark]}>
+        <View style={styles.headerBrandWrap}>
           <View style={styles.brandTitleRow}>
-            <Text style={[styles.brandTitle, isGlass && styles.textDarkGlow]}>QUIZZY</Text>
-            <View style={[styles.proTag, isGlass && styles.proTagGlass]}>
-              <Text style={[styles.proTagText, isGlass && styles.proTagTextGlass]}>AI Powered</Text>
+            <Text style={[styles.brandTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+              QUIZZY
+            </Text>
+            <View style={[styles.aiPill, isGlass ? styles.aiPillLight : styles.aiPillDark]}>
+              <Text style={[styles.aiPillText, isGlass ? styles.aiPillTextLight : styles.aiPillTextDark]}>
+                AI Powered
+              </Text>
             </View>
           </View>
-          <Text style={[styles.brandSubtitle, isGlass && styles.textSubDark]}>Custom Practice & Analytics</Text>
+          <Text style={[styles.brandSubtitle, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+            Custom Practice & Analytics
+          </Text>
         </View>
 
-        <View style={styles.headerRightActions}>
-          {/* Top-Right Theme Toggle Button */}
-          <TouchableOpacity
-            style={[styles.themeHeaderBtn, isGlass && styles.themeHeaderBtnGlass]}
-            onPress={toggleTheme}
-            activeOpacity={0.7}
-          >
-            {isGlass ? (
-              <>
-                <Sun size={14} color="#4f46e5" />
-                <Text style={styles.themeHeaderBtnTextGlass}>Light</Text>
-              </>
-            ) : (
-              <>
-                <Moon size={14} color="#94a3b8" />
-                <Text style={styles.themeHeaderBtnTextDark}>Dark</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.themeBtn, isGlass ? styles.themeBtnLight : styles.themeBtnDark]}
+          onPress={toggleTheme}
+          activeOpacity={0.75}
+        >
+          {isGlass ? (
+            <>
+              <Sun size={14} color="#4f46e5" />
+              <Text style={styles.themeBtnTextLight}>Light</Text>
+            </>
+          ) : (
+            <>
+              <Moon size={14} color="#c4b5fd" />
+              <Text style={styles.themeBtnTextDark}>Dark</Text>
+            </>
+          )}
+        </TouchableOpacity>
       </View>
 
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            colors={[isGlass ? '#4f46e5' : '#6366f1']}
+            colors={[isGlass ? '#4f46e5' : '#818cf8']}
+            tintColor={isGlass ? '#4f46e5' : '#818cf8'}
           />
         }
       >
@@ -280,216 +332,266 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
             icon={Sparkles}
           />
         ) : (
-          <>
-            {/* Overall Mastery Progress Banner */}
-            <View style={[styles.masteryCard, isGlass && styles.masteryCardGlass]}>
-              <View style={styles.masteryHeaderRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.masteryTitle, isGlass && styles.textDarkGlow]}>Overall Progress</Text>
-                  <Text style={[styles.masterySub, isGlass && styles.textSubDark]}>Target Accuracy & Score Rate</Text>
+          <Animated.View
+            style={{
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }}
+          >
+            {/* Hero Frosted Glass Card: Overall Progress */}
+            <View style={[styles.heroCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}>
+              <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+
+              <View style={styles.heroTopRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[styles.heroLabel, isGlass ? styles.textAccentLight : styles.textAccentDark]}>
+                    MASTERY OVERVIEW
+                  </Text>
+                  <Text style={[styles.heroTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                    Overall Progress
+                  </Text>
+                  <Text style={[styles.heroSubtitle, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                    Target Accuracy & Score Rate
+                  </Text>
                 </View>
 
-                <View style={styles.masteryHeaderRightGroup}>
-                  {/* Theme Mode Toggle inside Progress / History Card Top Right */}
-                  <TouchableOpacity
-                    style={[styles.themePillToggle, isGlass ? styles.themePillToggleGlass : styles.themePillToggleDark]}
-                    onPress={toggleTheme}
-                    activeOpacity={0.7}
-                  >
-                    {isGlass ? (
-                      <>
-                        <Sun size={11} color="#4f46e5" />
-                        <Text style={styles.themePillTextGlass}>Light</Text>
-                        <View style={styles.themePillDotGlass} />
-                      </>
-                    ) : (
-                      <>
-                        <Moon size={11} color="#94a3b8" />
-                        <Text style={styles.themePillTextDark}>Dark</Text>
-                        <View style={styles.themePillDotDark} />
-                      </>
-                    )}
-                  </TouchableOpacity>
-
-                  <View style={[styles.masteryScoreBadge, isGlass && styles.masteryScoreBadgeGlass]}>
+                <View style={[styles.heroScoreWrap, isGlass ? styles.heroScoreWrapLight : styles.heroScoreWrapDark]}>
+                  <View style={styles.heroScoreRow}>
                     <TrendingUp size={13} color="#10b981" />
-                    <Text style={styles.masteryScoreText}>
+                    <Text style={[styles.heroScoreValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
                       {averageAccuracy > 0 ? `${averageAccuracy}%` : '0%'}
                     </Text>
                   </View>
+                  <Text style={[styles.heroScoreCaption, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                    Accuracy
+                  </Text>
                 </View>
               </View>
 
-              {/* Progress Bar Component */}
-              <View style={[styles.progressTrack, isGlass && styles.progressTrackGlass]}>
+              {/* Capsule Glass Progress Track */}
+              <View style={[styles.progressTrack, isGlass ? styles.progressTrackLight : styles.progressTrackDark]}>
                 <View
                   style={[
-                    styles.fillBar,
-                    isGlass && styles.fillBarGlass,
-                    { width: `${Math.min(Math.max(averageAccuracy, 6), 100)}%` },
+                    styles.progressFill,
+                    isGlass ? styles.progressFillLight : styles.progressFillDark,
+                    { width: progressWidth },
                   ]}
-                />
+                >
+                  <View style={styles.progressGlint} />
+                </View>
               </View>
 
-              <View style={styles.masteryFooterRow}>
-                <Text style={[styles.masteryFooterLeft, isGlass && styles.masteryFooterLeftGlass]}>
-                  {totalCorrectCount} Total Correct Answers
-                </Text>
-                <Text style={[styles.masteryFooterRight, isGlass && styles.textSubDark]}>
-                  {totalAttempts} Tests Completed
-                </Text>
+              {/* Compact Frosted Sub-Stats Pills */}
+              <View style={styles.heroStatsRow}>
+                <View style={[styles.heroStatPill, isGlass ? styles.heroStatPillLight : styles.heroStatPillDark]}>
+                  <CheckCircle2 size={13} color="#10b981" />
+                  <Text style={[styles.heroStatValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                    {totalCorrectCount}
+                  </Text>
+                  <Text style={[styles.heroStatLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                    Correct
+                  </Text>
+                </View>
+
+                <View style={[styles.heroStatPill, isGlass ? styles.heroStatPillLight : styles.heroStatPillDark]}>
+                  <Target size={13} color={isGlass ? '#4f46e5' : '#818cf8'} />
+                  <Text style={[styles.heroStatValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                    {totalAttempts}
+                  </Text>
+                  <Text style={[styles.heroStatLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                    Completed
+                  </Text>
+                </View>
               </View>
             </View>
 
-            {/* 4 Statistics Cards Grid */}
-            <Text style={[styles.sectionTitle, isGlass && styles.textDarkGlow]}>Performance Analytics</Text>
+            {/* Section: Performance Analytics */}
+            <View style={styles.sectionHeaderRow}>
+              <View style={[styles.sectionAccentBar, isGlass ? styles.sectionAccentBarLight : styles.sectionAccentBarDark]} />
+              <Text style={[styles.sectionTitle, isGlass ? styles.sectionTitleLight : styles.sectionTitleDark]}>
+                Performance Analytics
+              </Text>
+            </View>
+
             <View style={styles.statsGrid}>
-              {/* Total Quizzes Card */}
-              <View style={[styles.statBox, isGlass && styles.statBoxGlass]}>
-                <View style={[styles.statIconBadge, { backgroundColor: isGlass ? 'rgba(99, 102, 241, 0.12)' : 'rgba(99, 102, 241, 0.2)' }]}>
-                  <BookOpen size={18} color={isGlass ? '#4f46e5' : '#818cf8'} />
+              {/* Available Quizzes */}
+              <View style={[styles.statCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}>
+                <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+                <View style={[styles.statIconWrap, { backgroundColor: isGlass ? 'rgba(79, 70, 229, 0.11)' : 'rgba(99, 102, 241, 0.22)' }]}>
+                  <BookOpen size={18} color={isGlass ? '#4f46e5' : '#a5b4fc'} />
                 </View>
-                <Text style={[styles.statVal, isGlass && styles.textDarkGlow]}>{totalQuizzes}</Text>
-                <Text style={[styles.statLbl, isGlass && styles.textSubDark]}>Available Quizzes</Text>
+                <Text style={[styles.statValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  {totalQuizzes}
+                </Text>
+                <Text style={[styles.statLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Available Quizzes
+                </Text>
               </View>
 
-              {/* Total Question Bank Card */}
-              <View style={[styles.statBox, isGlass && styles.statBoxGlass]}>
-                <View style={[styles.statIconBadge, { backgroundColor: isGlass ? 'rgba(168, 85, 247, 0.12)' : 'rgba(168, 85, 247, 0.2)' }]}>
-                  <Zap size={18} color={isGlass ? '#7c3aed' : '#c084fc'} />
+              {/* Question Bank */}
+              <View style={[styles.statCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}>
+                <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+                <View style={[styles.statIconWrap, { backgroundColor: isGlass ? 'rgba(124, 58, 237, 0.11)' : 'rgba(168, 85, 247, 0.22)' }]}>
+                  <Zap size={18} color={isGlass ? '#7c3aed' : '#d8b4fe'} />
                 </View>
-                <Text style={[styles.statVal, isGlass && styles.textDarkGlow]}>{totalQuestions}</Text>
-                <Text style={[styles.statLbl, isGlass && styles.textSubDark]}>Question Bank</Text>
+                <Text style={[styles.statValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  {totalQuestions}
+                </Text>
+                <Text style={[styles.statLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Question Bank
+                </Text>
               </View>
 
-              {/* Test Attempts Card */}
-              <View style={[styles.statBox, isGlass && styles.statBoxGlass]}>
-                <View style={[styles.statIconBadge, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+              {/* Tests Taken */}
+              <View style={[styles.statCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}>
+                <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+                <View style={[styles.statIconWrap, { backgroundColor: isGlass ? 'rgba(16, 185, 129, 0.12)' : 'rgba(16, 185, 129, 0.2)' }]}>
                   <Target size={18} color="#10b981" />
                 </View>
-                <Text style={[styles.statVal, isGlass && styles.textDarkGlow]}>{totalAttempts}</Text>
-                <Text style={[styles.statLbl, isGlass && styles.textSubDark]}>Tests Taken</Text>
+                <Text style={[styles.statValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  {totalAttempts}
+                </Text>
+                <Text style={[styles.statLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Tests Taken
+                </Text>
               </View>
 
-              {/* Average Accuracy Card */}
-              <View style={[styles.statBox, isGlass && styles.statBoxGlass]}>
-                <View style={[styles.statIconBadge, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
+              {/* Avg Accuracy */}
+              <View style={[styles.statCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}>
+                <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+                <View style={[styles.statIconWrap, { backgroundColor: isGlass ? 'rgba(245, 158, 11, 0.13)' : 'rgba(245, 158, 11, 0.2)' }]}>
                   <Award size={18} color="#f59e0b" />
                 </View>
-                <Text style={[styles.statVal, isGlass && styles.textDarkGlow]}>{averageAccuracy}%</Text>
-                <Text style={[styles.statLbl, isGlass && styles.textSubDark]}>Avg Accuracy</Text>
+                <Text style={[styles.statValue, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  {averageAccuracy}%
+                </Text>
+                <Text style={[styles.statLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Avg Accuracy
+                </Text>
               </View>
             </View>
 
-            {/* Organized Quick Hub Section */}
-            <Text style={[styles.sectionTitle, isGlass && styles.textDarkGlow]}>Quick Hub</Text>
+            {/* Section: Quick Hub */}
+            <View style={styles.sectionHeaderRow}>
+              <View style={[styles.sectionAccentBar, isGlass ? styles.sectionAccentBarLight : styles.sectionAccentBarDark]} />
+              <Text style={[styles.sectionTitle, isGlass ? styles.sectionTitleLight : styles.sectionTitleDark]}>
+                Quick Hub
+              </Text>
+            </View>
 
-            {/* Explore Quiz Bank Card */}
+            {/* Explore Quiz Directory */}
             <TouchableOpacity
-              style={[styles.actionCard, isGlass && styles.actionCardGlass]}
+              style={[styles.actionCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}
               onPress={() => navigation.navigate('Quizzes')}
-              activeOpacity={0.8}
+              activeOpacity={0.78}
             >
-              <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(99, 102, 241, 0.12)' : 'rgba(99, 102, 241, 0.2)' }]}>
-                <BookOpen size={22} color={isGlass ? '#4f46e5' : '#818cf8'} />
+              <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+              <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(79, 70, 229, 0.11)' : 'rgba(99, 102, 241, 0.22)' }]}>
+                <BookOpen size={20} color={isGlass ? '#4f46e5' : '#a5b4fc'} />
               </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.actionCardTitle, isGlass && styles.textDarkGlow]}>Explore Quiz Directory</Text>
-                <Text style={[styles.actionCardSub, isGlass && styles.textSubDark]}>Browse {totalQuizzes} quizzes & practice MCQs</Text>
+              <View style={styles.actionTextWrap}>
+                <Text style={[styles.actionCardTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  Explore Quiz Directory
+                </Text>
+                <Text style={[styles.actionCardSub, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Browse {totalQuizzes} quizzes & practice MCQs
+                </Text>
               </View>
-              <ChevronRight size={18} color={isGlass ? '#94a3b8' : '#64748b'} />
+              <View style={[styles.chevronPill, isGlass ? styles.chevronPillLight : styles.chevronPillDark]}>
+                <ChevronRight size={15} color={isGlass ? '#4f46e5' : '#cbd5e1'} />
+              </View>
             </TouchableOpacity>
 
-            {/* Build Custom Multi-Source Test Card */}
+            {/* Build Multi-Source Test */}
             <TouchableOpacity
-              style={[styles.actionCard, isGlass && styles.actionCardGlass]}
+              style={[styles.actionCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}
               onPress={() => setCustomBuilderVisible(true)}
-              activeOpacity={0.8}
+              activeOpacity={0.78}
             >
-              <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(168, 85, 247, 0.12)' : 'rgba(168, 85, 247, 0.2)' }]}>
-                <SlidersHorizontal size={22} color={isGlass ? '#7c3aed' : '#c084fc'} />
+              <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+              <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(124, 58, 237, 0.11)' : 'rgba(168, 85, 247, 0.22)' }]}>
+                <SlidersHorizontal size={20} color={isGlass ? '#7c3aed' : '#d8b4fe'} />
               </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.actionCardTitle, isGlass && styles.textDarkGlow]}>Build Multi-Source Test</Text>
-                <Text style={[styles.actionCardSub, isGlass && styles.textSubDark]}>Mix 100 Qs from Medicine + 100 Qs from Pediatrics</Text>
+              <View style={styles.actionTextWrap}>
+                <Text style={[styles.actionCardTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  Build Multi-Source Test
+                </Text>
+                <Text style={[styles.actionCardSub, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Mix 100 Qs from Medicine + 100 Qs from Pediatrics
+                </Text>
               </View>
-              <ChevronRight size={18} color={isGlass ? '#94a3b8' : '#64748b'} />
+              <View style={[styles.chevronPill, isGlass ? styles.chevronPillLight : styles.chevronPillDark]}>
+                <ChevronRight size={15} color={isGlass ? '#7c3aed' : '#cbd5e1'} />
+              </View>
             </TouchableOpacity>
 
-            {/* Create New Quiz Card */}
+            {/* Create New Quiz */}
             <TouchableOpacity
-              style={[styles.actionCard, isGlass && styles.actionCardGlass]}
+              style={[styles.actionCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}
               onPress={() => setCreateModalVisible(true)}
-              activeOpacity={0.8}
+              activeOpacity={0.78}
             >
-              <View style={[styles.actionIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-                <Plus size={22} color="#10b981" />
+              <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+              <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(16, 185, 129, 0.12)' : 'rgba(16, 185, 129, 0.2)' }]}>
+                <Plus size={21} color="#10b981" />
               </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.actionCardTitle, isGlass && styles.textDarkGlow]}>Create New Quiz</Text>
-                <Text style={[styles.actionCardSub, isGlass && styles.textSubDark]}>Add custom question bank & options</Text>
+              <View style={styles.actionTextWrap}>
+                <Text style={[styles.actionCardTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                  Create New Quiz
+                </Text>
+                <Text style={[styles.actionCardSub, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                  Add custom question bank & options
+                </Text>
               </View>
-              <ChevronRight size={18} color={isGlass ? '#94a3b8' : '#64748b'} />
+              <View style={[styles.chevronPill, isGlass ? styles.chevronPillLight : styles.chevronPillDark]}>
+                <ChevronRight size={15} color="#10b981" />
+              </View>
             </TouchableOpacity>
 
-            {/* Test Attempt History Card with Theme Mode Toggle on Top-Right */}
-            <View style={[styles.historyCardContainer, isGlass && styles.historyCardContainerGlass]}>
-              <View style={styles.historyCardHeaderRow}>
-                <View style={styles.historyCardTitleRow}>
-                  <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(99, 102, 241, 0.12)' : 'rgba(168, 85, 247, 0.2)' }]}>
-                    <Clock size={20} color={isGlass ? '#4f46e5' : '#c084fc'} />
-                  </View>
-                  <View style={{ marginLeft: 10, flex: 1 }}>
-                    <Text style={[styles.actionCardTitle, isGlass && styles.textDarkGlow]}>Test Attempt History</Text>
-                    <Text style={[styles.actionCardSub, isGlass && styles.textSubDark]}>Review scorecards & analytics</Text>
-                  </View>
+            {/* Test Attempt History Card */}
+            <View style={[styles.historyCard, isGlass ? styles.glassCardLight : styles.glassCardDark]}>
+              <View pointerEvents="none" style={[styles.glassSheen, isGlass ? styles.glassSheenLight : styles.glassSheenDark]} />
+              <View style={styles.historyCardHeader}>
+                <View style={[styles.actionIconBox, { backgroundColor: isGlass ? 'rgba(14, 165, 233, 0.12)' : 'rgba(56, 189, 248, 0.2)' }]}>
+                  <Clock size={20} color={isGlass ? '#0284c7' : '#7dd3fc'} />
                 </View>
-
-                {/* Theme Mode Toggle Button placed on top-right of the History Card */}
-                <TouchableOpacity
-                  style={[styles.themePillToggle, isGlass ? styles.themePillToggleGlass : styles.themePillToggleDark]}
-                  onPress={toggleTheme}
-                  activeOpacity={0.7}
-                >
-                  {isGlass ? (
-                    <>
-                      <Sun size={13} color="#4f46e5" />
-                      <Text style={styles.themePillTextGlass}>Light</Text>
-                      <View style={styles.themePillDotGlass} />
-                    </>
-                  ) : (
-                    <>
-                      <Moon size={13} color="#94a3b8" />
-                      <Text style={styles.themePillTextDark}>Dark</Text>
-                      <View style={styles.themePillDotDark} />
-                    </>
-                  )}
-                </TouchableOpacity>
+                <View style={styles.actionTextWrap}>
+                  <Text style={[styles.actionCardTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                    Test Attempt History
+                  </Text>
+                  <Text style={[styles.actionCardSub, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                    Review scorecards & analytics
+                  </Text>
+                </View>
               </View>
 
               <TouchableOpacity
-                style={[styles.historyCardActionBtn, isGlass && styles.historyCardActionBtnGlass]}
+                style={[styles.historyActionBtn, isGlass ? styles.historyActionBtnLight : styles.historyActionBtnDark]}
                 onPress={() => navigation.navigate('History')}
-                activeOpacity={0.8}
+                activeOpacity={0.78}
               >
-                <Text style={[styles.historyCardActionText, isGlass && styles.historyCardActionTextGlass]}>
+                <Text style={[styles.historyActionText, isGlass ? styles.historyActionTextLight : styles.historyActionTextDark]}>
                   Open Full Attempt History & Explanations
                 </Text>
-                <ChevronRight size={16} color={isGlass ? '#4f46e5' : '#818cf8'} />
+                <ChevronRight size={16} color={isGlass ? '#4f46e5' : '#a5b4fc'} />
               </TouchableOpacity>
             </View>
 
-            {/* Daily AI Study Tip Box */}
-            <View style={[styles.studyTipBox, isGlass && styles.studyTipBoxGlass]}>
+            {/* Daily AI Study Tip Card */}
+            <View style={[styles.tipCard, isGlass ? styles.tipCardLight : styles.tipCardDark]}>
               <View style={styles.tipHeaderRow}>
-                <Lightbulb size={16} color="#f59e0b" />
-                <Text style={[styles.tipTitle, isGlass && { color: '#4f46e5' }]}>AI Learning Insight</Text>
+                <View style={[styles.tipIconWrap, { backgroundColor: isGlass ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.2)' }]}>
+                  <Lightbulb size={15} color="#f59e0b" />
+                </View>
+                <Text style={[styles.tipTitle, isGlass ? styles.textAccentLight : styles.textAccentDark]}>
+                  AI Learning Insight
+                </Text>
               </View>
-              <Text style={[styles.tipText, isGlass && styles.tipTextGlass]}>
+              <Text style={[styles.tipText, isGlass ? styles.tipTextLight : styles.tipTextDark]}>
                 Active recall with spaced MCQ testing improves long-term clinical retention by up to 75%. Try configuring custom 25-question random tests daily!
               </Text>
             </View>
-          </>
+          </Animated.View>
         )}
       </ScrollView>
 
@@ -508,39 +610,54 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
         transparent={true}
         onRequestClose={() => setCreateModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+        <View style={[styles.modalOverlay, isGlass ? styles.modalOverlayLight : styles.modalOverlayDark]}>
+          <View style={[styles.modalCard, isGlass ? styles.modalCardLight : styles.modalCardDark]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Create New Quiz</Text>
-              <TouchableOpacity onPress={() => setCreateModalVisible(false)}>
-                <X size={20} color="#94a3b8" />
+              <Text style={[styles.modalTitle, isGlass ? styles.textPrimaryLight : styles.textPrimaryDark]}>
+                Create New Quiz
+              </Text>
+              <TouchableOpacity
+                style={[styles.modalCloseBtn, isGlass ? styles.chevronPillLight : styles.chevronPillDark]}
+                onPress={() => setCreateModalVisible(false)}
+              >
+                <X size={17} color={isGlass ? '#475569' : '#cbd5e1'} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={styles.formLabel}>Quiz Title *</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text style={[styles.formLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                Quiz Title *
+              </Text>
               <TextInput
-                style={styles.formInput}
+                style={[styles.formInput, isGlass ? styles.formInputLight : styles.formInputDark]}
                 placeholder="e.g. Pediatrics Chapter 1 Test"
-                placeholderTextColor="#64748b"
+                placeholderTextColor={isGlass ? '#94a3b8' : '#64748b'}
                 value={newTitle}
                 onChangeText={setNewTitle}
               />
 
-              <Text style={styles.formLabel}>Subject / Category</Text>
+              <Text style={[styles.formLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                Subject / Category
+              </Text>
               <TextInput
-                style={styles.formInput}
+                style={[styles.formInput, isGlass ? styles.formInputLight : styles.formInputDark]}
                 placeholder="e.g. Pediatrics, Pharmacology, Medical Exam..."
-                placeholderTextColor="#64748b"
+                placeholderTextColor={isGlass ? '#94a3b8' : '#64748b'}
                 value={newSubject}
                 onChangeText={setNewSubject}
               />
 
-              <Text style={styles.formLabel}>Description (optional)</Text>
+              <Text style={[styles.formLabel, isGlass ? styles.textMutedLight : styles.textMutedDark]}>
+                Description (optional)
+              </Text>
               <TextInput
-                style={[styles.formInput, { minHeight: 65, textAlignVertical: 'top' }]}
+                style={[
+                  styles.formInput,
+                  isGlass ? styles.formInputLight : styles.formInputDark,
+                  { minHeight: 74, textAlignVertical: 'top', paddingTop: 12 },
+                ]}
                 placeholder="Brief description of topics covered in this quiz..."
-                placeholderTextColor="#64748b"
+                placeholderTextColor={isGlass ? '#94a3b8' : '#64748b'}
                 value={newDescription}
                 onChangeText={setNewDescription}
                 multiline
@@ -548,10 +665,12 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
 
               <View style={styles.modalBtnRow}>
                 <TouchableOpacity
-                  style={styles.modalCancelBtn}
+                  style={[styles.modalCancelBtn, isGlass ? styles.modalCancelBtnLight : styles.modalCancelBtnDark]}
                   onPress={() => setCreateModalVisible(false)}
                 >
-                  <Text style={styles.modalCancelText}>Cancel</Text>
+                  <Text style={[styles.modalCancelText, isGlass ? styles.textPrimaryLight : styles.textMutedDark]}>
+                    Cancel
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -616,543 +735,690 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
 }
 
 const styles = StyleSheet.create({
+  // Base Containers
   container: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    overflow: 'hidden',
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 24,
+  containerLight: {
+    backgroundColor: '#f3f6fc',
   },
+  containerDark: {
+    backgroundColor: '#070b14',
+  },
+
+  // Soft Ambient Gradient Orbs (pure GPU layers for glass depth)
+  ambientOrb: {
+    position: 'absolute',
+    borderRadius: 999,
+  },
+  orbTopRight: {
+    width: 280,
+    height: 280,
+    top: -90,
+    right: -85,
+  },
+  orbMidLeft: {
+    width: 240,
+    height: 240,
+    top: '36%',
+    left: -105,
+  },
+  orbBottomRight: {
+    width: 260,
+    height: 260,
+    bottom: -70,
+    right: -95,
+  },
+  orbIndigoLight: {
+    backgroundColor: 'rgba(99, 102, 241, 0.14)',
+  },
+  orbCyanLight: {
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+  },
+  orbEmeraldLight: {
+    backgroundColor: 'rgba(16, 185, 129, 0.11)',
+  },
+  orbIndigoDark: {
+    backgroundColor: 'rgba(99, 102, 241, 0.22)',
+  },
+  orbCyanDark: {
+    backgroundColor: 'rgba(14, 165, 233, 0.14)',
+  },
+  orbVioletDark: {
+    backgroundColor: 'rgba(168, 85, 247, 0.16)',
+  },
+
+  // Shared Frosted Glass Surfaces (elevation avoided on Android alpha views to prevent grey shadow bleed)
+  glassCardLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.96)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#334155',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 0,
+        borderColor: 'rgba(203, 213, 225, 0.65)',
+      },
+    }),
+    overflow: 'hidden',
+  },
+  glassCardDark: {
+    backgroundColor: 'rgba(22, 31, 50, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.3,
+        shadowRadius: 18,
+      },
+      android: {
+        elevation: 0,
+      },
+    }),
+    overflow: 'hidden',
+  },
+  glassSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: 1,
+  },
+  glassSheenLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+  },
+  glassSheenDark: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+
+  // Color Tokens
+  textPrimaryLight: {
+    color: '#0f172a',
+  },
+  textPrimaryDark: {
+    color: '#f8fafc',
+  },
+  textMutedLight: {
+    color: '#64748b',
+  },
+  textMutedDark: {
+    color: '#94a3b8',
+  },
+  textAccentLight: {
+    color: '#4f46e5',
+  },
+  textAccentDark: {
+    color: '#a5b4fc',
+  },
+
+  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 12,
-    backgroundColor: '#1e293b',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+  },
+  headerLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderBottomColor: 'rgba(226, 232, 240, 0.75)',
+  },
+  headerDark: {
+    backgroundColor: 'rgba(13, 19, 34, 0.72)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  headerBrandWrap: {
+    flex: 1,
   },
   brandTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
   brandTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '800',
-    color: '#f8fafc',
+    fontFamily: DISPLAY_FONT,
+    letterSpacing: 1.5,
   },
-  proTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(168, 85, 247, 0.2)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginLeft: 6,
+  aiPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#a855f7',
   },
-  proTagText: {
+  aiPillLight: {
+    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+    borderColor: 'rgba(99, 102, 241, 0.35)',
+  },
+  aiPillDark: {
+    backgroundColor: 'rgba(129, 140, 248, 0.16)',
+    borderColor: 'rgba(129, 140, 248, 0.42)',
+  },
+  aiPillText: {
     fontSize: 10,
-    fontWeight: '800',
-    color: '#c084fc',
-    marginLeft: 3,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  aiPillTextLight: {
+    color: '#4f46e5',
+  },
+  aiPillTextDark: {
+    color: '#c7d2fe',
   },
   brandSubtitle: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 1,
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 2,
+    letterSpacing: 0.2,
   },
-  headerRightActions: {
+
+  // Theme Toggle Button
+  themeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  themeHeaderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#475569',
   },
-  themeHeaderBtnGlass: {
-    backgroundColor: 'rgba(99, 102, 241, 0.08)',
-    borderColor: '#6366f1',
+  themeBtnLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: 'rgba(99, 102, 241, 0.3)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#4f46e5',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 0,
+      },
+    }),
   },
-  themeHeaderBtnTextDark: {
-    fontSize: 11.5,
+  themeBtnDark: {
+    backgroundColor: 'rgba(30, 41, 59, 0.85)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  themeBtnTextLight: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#94a3b8',
-  },
-  themeHeaderBtnTextGlass: {
-    fontSize: 11.5,
-    fontWeight: '800',
     color: '#4f46e5',
   },
-  historyHeaderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(99, 102, 241, 0.15)',
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#6366f1',
-  },
-  historyHeaderBtnText: {
-    color: '#818cf8',
-    fontWeight: '700',
+  themeBtnTextDark: {
     fontSize: 12,
-    marginLeft: 3,
-  },
-  masteryHeaderRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  scrollContent: {
-    paddingHorizontal: 10,
-    paddingTop: 10,
-    paddingBottom: 30,
-  },
-  centerContainer: {
-    paddingVertical: 40,
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 8,
-    color: '#94a3b8',
-    fontSize: 13,
+    fontWeight: '700',
+    color: '#e2e8f0',
   },
 
-  // Mastery Progress Card
-  masteryCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
+  // Scroll Area
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 32,
   },
-  masteryHeaderRow: {
+
+  // Hero Overall Progress Card
+  heroCard: {
+    borderRadius: 24,
+    padding: 18,
+    marginBottom: 18,
+  },
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 16,
   },
-  masteryTitle: {
-    fontSize: 17,
+  heroLabel: {
+    fontSize: 10,
     fontWeight: '800',
-    color: '#f8fafc',
+    letterSpacing: 1.4,
+    marginBottom: 3,
   },
-  masterySub: {
-    fontSize: 11.5,
-    color: '#94a3b8',
+  heroTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    fontFamily: DISPLAY_FONT,
+    letterSpacing: 0.35,
+  },
+  heroSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  heroScoreWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    minWidth: 84,
+  },
+  heroScoreWrapLight: {
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+    borderColor: 'rgba(16, 185, 129, 0.25)',
+  },
+  heroScoreWrapDark: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  heroScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  heroScoreValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.3,
+  },
+  heroScoreCaption: {
+    fontSize: 10,
+    fontWeight: '600',
     marginTop: 1,
   },
-  masteryScoreBadge: {
+  progressTrack: {
+    height: 11,
+    borderRadius: 999,
+    overflow: 'hidden',
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  progressTrackLight: {
+    backgroundColor: 'rgba(226, 232, 240, 0.72)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+  },
+  progressTrackDark: {
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 999,
+    justifyContent: 'center',
+  },
+  progressFillLight: {
+    backgroundColor: '#4f46e5',
+  },
+  progressFillDark: {
+    backgroundColor: '#818cf8',
+  },
+  progressGlint: {
+    position: 'absolute',
+    top: 2,
+    left: 6,
+    right: 6,
+    height: 2,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+  },
+  heroStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  heroStatPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#10b981',
   },
-  masteryScoreText: {
-    fontSize: 14,
+  heroStatPillLight: {
+    backgroundColor: 'rgba(248, 250, 252, 0.82)',
+    borderColor: 'rgba(226, 232, 240, 0.8)',
+  },
+  heroStatPillDark: {
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  heroStatValue: {
+    fontSize: 13.5,
     fontWeight: '800',
-    color: '#10b981',
-    marginLeft: 4,
+    fontVariant: ['tabular-nums'],
   },
-  progressTrack: {
-    height: 10,
-    backgroundColor: '#0f172a',
-    borderRadius: 5,
-    overflow: 'hidden',
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
+  heroStatLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
-  fillBar: {
-    height: '100%',
-    backgroundColor: '#6366f1',
-    borderRadius: 5,
-  },
-  masteryFooterRow: {
+
+  // Section Headers
+  sectionHeaderRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  masteryFooterLeft: {
-    fontSize: 11,
-    color: '#818cf8',
-    fontWeight: '600',
-  },
-  masteryFooterRight: {
-    fontSize: 11,
-    color: '#cbd5e1',
-    fontWeight: '600',
-  },
-
-  // Section Header
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#f8fafc',
-    marginBottom: 8,
+    alignItems: 'center',
     marginTop: 4,
+    marginBottom: 11,
+    paddingLeft: 4,
+  },
+  sectionAccentBar: {
+    width: 3.5,
+    height: 15,
+    borderRadius: 2,
+    marginRight: 8,
+  },
+  sectionAccentBarLight: {
+    backgroundColor: '#4f46e5',
+  },
+  sectionAccentBarDark: {
+    backgroundColor: '#818cf8',
+  },
+  sectionTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    fontFamily: DISPLAY_FONT,
+    textTransform: 'uppercase',
+    letterSpacing: 1.25,
+  },
+  sectionTitleLight: {
+    color: '#334155',
+  },
+  sectionTitleDark: {
+    color: '#cbd5e1',
   },
 
-  // 4 Stats Grid
+  // 2x2 Bento Stats Grid
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 14,
+    gap: 10,
+    marginBottom: 18,
   },
-  statBox: {
-    width: '48.5%',
-    backgroundColor: '#1e293b',
+  statCard: {
+    width: '48.3%',
+    borderRadius: 20,
+    padding: 15,
+  },
+  statIconWrap: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  statIconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
-  statVal: {
-    fontSize: 20,
+  statValue: {
+    fontSize: 24,
     fontWeight: '800',
-    color: '#f8fafc',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.4,
   },
-  statLbl: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 1,
+  statLabel: {
+    fontSize: 11.5,
     fontWeight: '600',
+    marginTop: 2,
   },
 
-  // Action Cards
+  // Quick Hub Action Cards
   actionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    marginBottom: 10,
   },
   actionIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  actionTextWrap: {
+    flex: 1,
+    marginLeft: 13,
+    marginRight: 8,
+  },
   actionCardTitle: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
-    color: '#f8fafc',
+    fontFamily: HEADING_FONT,
+    letterSpacing: 0.15,
   },
   actionCardSub: {
     fontSize: 11.5,
-    color: '#94a3b8',
-    marginTop: 1,
+    marginTop: 2,
+    lineHeight: 15.5,
+  },
+  chevronPill: {
+    width: 30,
+    height: 30,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  chevronPillLight: {
+    backgroundColor: 'rgba(241, 245, 249, 0.9)',
+    borderColor: 'rgba(226, 232, 240, 0.9)',
+  },
+  chevronPillDark: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
 
-  // Study Tip Box
-  studyTipBox: {
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 6,
-    marginBottom: 10,
-    borderLeftWidth: 3.5,
-    borderLeftColor: '#a855f7',
+  // History Card
+  historyCard: {
+    borderRadius: 20,
+    padding: 14,
+    marginBottom: 12,
+  },
+  historyCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  historyActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#334155',
+  },
+  historyActionBtnLight: {
+    backgroundColor: 'rgba(79, 70, 229, 0.07)',
+    borderColor: 'rgba(79, 70, 229, 0.2)',
+  },
+  historyActionBtnDark: {
+    backgroundColor: 'rgba(129, 140, 248, 0.12)',
+    borderColor: 'rgba(129, 140, 248, 0.26)',
+  },
+  historyActionText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  historyActionTextLight: {
+    color: '#4338ca',
+  },
+  historyActionTextDark: {
+    color: '#c7d2fe',
+  },
+
+  // AI Learning Insight Card
+  tipCard: {
+    borderRadius: 20,
+    padding: 15,
+    marginTop: 2,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderLeftWidth: 3.5,
+  },
+  tipCardLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+    borderColor: 'rgba(203, 213, 225, 0.65)',
+    borderLeftColor: '#4f46e5',
+  },
+  tipCardDark: {
+    backgroundColor: 'rgba(22, 31, 50, 0.78)',
+    borderColor: 'rgba(255, 255, 255, 0.11)',
+    borderLeftColor: '#818cf8',
   },
   tipHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
+    marginBottom: 6,
+  },
+  tipIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tipTitle: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#c084fc',
-    marginLeft: 6,
+    letterSpacing: 0.2,
   },
   tipText: {
-    fontSize: 11.5,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  tipTextLight: {
+    color: '#334155',
+  },
+  tipTextDark: {
     color: '#cbd5e1',
-    lineHeight: 16,
   },
 
-  // Modal Styles
+  // Glassmorphic Create Quiz Modal
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
+  },
+  modalOverlayLight: {
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  modalOverlayDark: {
+    backgroundColor: 'rgba(2, 6, 23, 0.74)',
   },
   modalCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 14,
-    padding: 16,
-    maxHeight: '80%',
+    borderRadius: 26,
+    padding: 20,
+    maxHeight: '82%',
     borderWidth: 1,
-    borderColor: '#334155',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.24,
+    shadowRadius: 30,
+    elevation: 12,
+  },
+  modalCardLight: {
+    backgroundColor: '#ffffff',
+    borderColor: 'rgba(226, 232, 240, 0.9)',
+  },
+  modalCardDark: {
+    backgroundColor: '#161f32',
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
-    color: '#f8fafc',
+    fontFamily: DISPLAY_FONT,
+    letterSpacing: 0.3,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
   },
   formLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#cbd5e1',
-    marginBottom: 4,
-    marginTop: 6,
+    marginBottom: 6,
+    marginTop: 8,
   },
   formInput: {
-    backgroundColor: '#0f172a',
     borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 13.5,
+    marginBottom: 6,
+  },
+  formInputLight: {
+    backgroundColor: 'rgba(241, 245, 249, 0.85)',
+    borderColor: 'rgba(203, 213, 225, 0.75)',
+    color: '#0f172a',
+  },
+  formInputDark: {
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     color: '#f8fafc',
-    marginBottom: 8,
   },
   modalBtnRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 16,
+    gap: 10,
+    marginTop: 18,
   },
   modalCancelBtn: {
     flex: 1,
-    backgroundColor: '#334155',
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
     alignItems: 'center',
-    marginRight: 6,
+    borderWidth: 1,
+  },
+  modalCancelBtnLight: {
+    backgroundColor: 'rgba(241, 245, 249, 0.9)',
+    borderColor: 'rgba(203, 213, 225, 0.8)',
+  },
+  modalCancelBtnDark: {
+    backgroundColor: 'rgba(51, 65, 85, 0.55)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   modalCancelText: {
-    color: '#cbd5e1',
-    fontWeight: '600',
+    fontWeight: '700',
     fontSize: 13,
   },
   modalSubmitBtn: {
     flex: 2,
-    backgroundColor: '#6366f1',
-    paddingVertical: 10,
-    borderRadius: 8,
+    backgroundColor: '#4f46e5',
+    paddingVertical: 12,
+    borderRadius: 14,
     alignItems: 'center',
-    marginLeft: 6,
+    shadowColor: '#4f46e5',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 4,
   },
   modalSubmitText: {
     color: '#ffffff',
     fontWeight: '700',
-    fontSize: 13,
-  },
-
-  // Glassmorphic Apple White Theme Overrides
-  containerGlass: {
-    backgroundColor: '#f2f2f7',
-  },
-  headerGlass: {
-    backgroundColor: '#ffffff',
-    borderBottomColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  proTagGlass: {
-    backgroundColor: 'rgba(99, 102, 241, 0.1)',
-    borderColor: '#6366f1',
-  },
-  proTagTextGlass: {
-    color: '#4f46e5',
-  },
-  historyHeaderBtnGlass: {
-    backgroundColor: 'rgba(99, 102, 241, 0.08)',
-    borderColor: 'rgba(99, 102, 241, 0.3)',
-  },
-  historyHeaderBtnTextGlass: {
-    color: '#4f46e5',
-  },
-  masteryCardGlass: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  masteryScoreBadgeGlass: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: '#10b981',
-  },
-  progressTrackGlass: {
-    backgroundColor: '#f1f5f9',
-    borderColor: '#e2e8f0',
-  },
-  fillBarGlass: {
-    backgroundColor: '#6366f1',
-  },
-  masteryFooterLeftGlass: {
-    color: '#4f46e5',
-  },
-  statBoxGlass: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  actionCardGlass: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  historyCardContainer: {
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  historyCardContainerGlass: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  historyCardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  historyCardTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 6,
-  },
-  themePillToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  themePillToggleDark: {
-    backgroundColor: '#0f172a',
-    borderColor: '#475569',
-  },
-  themePillToggleGlass: {
-    backgroundColor: 'rgba(99, 102, 241, 0.08)',
-    borderColor: '#6366f1',
-    shadowColor: '#6366f1',
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  themePillTextDark: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#94a3b8',
-  },
-  themePillTextGlass: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#4f46e5',
-  },
-  themePillDotDark: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#64748b',
-  },
-  themePillDotGlass: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#6366f1',
-  },
-  historyCardActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#0f172a',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  historyCardActionBtnGlass: {
-    backgroundColor: '#f8fafc',
-    borderColor: '#e2e8f0',
-  },
-  historyCardActionText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#818cf8',
-  },
-  historyCardActionTextGlass: {
-    color: '#4f46e5',
-    fontWeight: '700',
-  },
-  studyTipBoxGlass: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    borderLeftColor: '#6366f1',
-  },
-  textDarkGlow: {
-    color: '#0f172a',
-  },
-  textSubDark: {
-    color: '#64748b',
-  },
-  tipTextGlass: {
-    color: '#334155',
+    fontSize: 13.5,
   },
 });
 

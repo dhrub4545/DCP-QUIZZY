@@ -24,7 +24,6 @@ import {
   Sparkles,
   Lightbulb,
   MessageSquare,
-  ChevronDown,
   ChevronUp,
   ArrowLeft,
   Check,
@@ -35,11 +34,13 @@ import {
   Eye,
   EyeOff,
   Bookmark,
+  BookmarkPlus,
+  BookmarkCheck,
   Shield,
   RotateCcw,
 } from 'lucide-react-native';
-import { fetchQuizzes, fetchQuizById, fetchQuizChunkApi, fetchQuizAnswerKeyApi, fetchAiExplanationApi, fetchQuestionsByTopicApi, fetchStudyStructureApi } from '../services/api';
-import WatermarkOverlay from '../components/WatermarkOverlay';
+import { fetchQuizzes, fetchQuizById, fetchQuizChunkApi, fetchQuizAnswerKeyApi, fetchAiExplanationApi, fetchQuestionsByTopicApi, fetchStudyStructureApi, fetchCollectionsApi, fetchCollectionByIdApi } from '../services/api';
+import SaveToCollectionModal from '../components/SaveToCollectionModal';
 import { saveStudyProgress, getStudyProgress, getAllStudyProgress, getPreservedStudyStructure, savePreservedStudyStructure } from '../services/storage';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import ZoomableImageCard from '../components/ZoomableImageCard';
@@ -129,8 +130,6 @@ function renderFormattedQuestionText(text, isOption = false) {
 const PdfQuestionCard = memo(({
   item,
   index,
-  isExpanded,
-  onToggleExpand,
   showAnswers,
   userChoice,
   onSelectOption,
@@ -138,6 +137,8 @@ const PdfQuestionCard = memo(({
   isLoadingAi,
   onGenerateAiExplanation,
   onOpenAiChat,
+  isSavedInCollection,
+  onSaveToCollection,
 }) => {
   // Ultra-fast lightweight skeleton placeholder for lazy-loaded items
   if (item.placeholder) {
@@ -176,11 +177,7 @@ const PdfQuestionCard = memo(({
   return (
     <View style={styles.pdfQCard}>
       {/* Question Top Bar */}
-      <TouchableOpacity
-        style={styles.pdfQHeader}
-        onPress={() => onToggleExpand(index)}
-        activeOpacity={0.8}
-      >
+      <View style={styles.pdfQHeader}>
         <View style={styles.pdfQNumBadge}>
           <Text style={styles.pdfQNumText}>Question {displayNumber}</Text>
         </View>
@@ -189,17 +186,26 @@ const PdfQuestionCard = memo(({
           <Text style={styles.pdfTopicTag} numberOfLines={1}>
             {item.topic}
           </Text>
-        ) : null}
-
-        {isExpanded ? (
-          <ChevronUp size={18} color="#64748b" />
         ) : (
-          <ChevronDown size={18} color="#64748b" />
+          <View style={{ flex: 1 }} />
         )}
-      </TouchableOpacity>
 
-      {isExpanded && (
-        <View style={styles.pdfQBody}>
+        <TouchableOpacity
+          style={styles.pdfSaveBtn}
+          onPress={() => onSaveToCollection && onSaveToCollection(item, index)}
+          activeOpacity={0.6}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
+          accessibilityLabel={isSavedInCollection ? 'Saved in collection' : 'Add question to collection'}
+        >
+          {isSavedInCollection ? (
+            <BookmarkCheck size={17} color="#4338ca" strokeWidth={2.2} />
+          ) : (
+            <BookmarkPlus size={17} color="#64748b" strokeWidth={1.8} />
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.pdfQBody}>
           {/* Question Text & Diagram */}
           {hasInlinePic ? (
             <>
@@ -371,17 +377,16 @@ const PdfQuestionCard = memo(({
             </TouchableOpacity>
           </View>
         </View>
-      )}
     </View>
   );
 }, (prev, next) => {
   return (
     prev.index === next.index &&
-    prev.isExpanded === next.isExpanded &&
     prev.showAnswers === next.showAnswers &&
     prev.userChoice === next.userChoice &&
     prev.aiExplanation === next.aiExplanation &&
     prev.isLoadingAi === next.isLoadingAi &&
+    prev.isSavedInCollection === next.isSavedInCollection &&
     (String(prev.item?._id || prev.item?.questionNumber) === String(next.item?._id || next.item?.questionNumber)) &&
     (String(prev.item?.quizId || prev.item?.quizTitle) === String(next.item?.quizId || next.item?.quizTitle))
   );
@@ -649,8 +654,6 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
   // Bookmark & Navigation Index
   const [initialBookmarkIndex, setInitialBookmarkIndex] = useState(0);
   const [lastViewedIndex, setLastViewedIndex] = useState(0);
-  
-  const [expandedIndices, setExpandedIndices] = useState({});
 
   // AI Explanation & Chat states
   const [aiExplanations, setAiExplanations] = useState({});
@@ -665,6 +668,48 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
   // AI Chat Modal state
   const [chatModalVisible, setChatModalVisible] = useState(false);
   const [activeQuestionForChat, setActiveQuestionForChat] = useState(null);
+
+  // User Collections state (lightweight MongoDB refs, max 10 collections per user)
+  const [collections, setCollections] = useState([]);
+  const [maxCollections, setMaxCollections] = useState(10);
+  const [collectionsLoading, setCollectionsLoading] = useState(false);
+  const [collectionModalVisible, setCollectionModalVisible] = useState(false);
+  const [activeQuestionForCollection, setActiveQuestionForCollection] = useState(null);
+  const [activeQuestionLabel, setActiveQuestionLabel] = useState('');
+
+  const loadCollections = useCallback(async (showSpinner = false) => {
+    try {
+      if (showSpinner) setCollectionsLoading(true);
+      const res = await fetchCollectionsApi();
+      if (res && Array.isArray(res.collections)) {
+        setCollections(res.collections);
+        if (res.maxCollections) setMaxCollections(res.maxCollections);
+      }
+    } catch (err) {
+      console.warn('Collections load notice:', err.message);
+    } finally {
+      if (showSpinner) setCollectionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCollections(false);
+  }, [loadCollections]);
+
+  const savedQuestionKeySet = useMemo(() => {
+    const idSet = new Set();
+    const idxSet = new Set();
+    for (const col of collections) {
+      if (!Array.isArray(col.items)) continue;
+      for (const it of col.items) {
+        if (it.questionId) idSet.add(`${it.quizId}::id::${it.questionId}`);
+        if (it.questionIndex !== null && it.questionIndex !== undefined) {
+          idxSet.add(`${it.quizId}::idx::${it.questionIndex}`);
+        }
+      }
+    }
+    return { idSet, idxSet };
+  }, [collections]);
 
   const flatListRef = useRef(null);
   const readerItemRef = useRef(null);
@@ -901,6 +946,8 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
           const slice = chunkRes.quiz.questions.map((q, idx) => ({
             ...q,
             quizId: currentItem.id,
+            sourceQuizId: q.sourceQuizId || String(currentItem.id),
+            sourceQuestionIndex: prevOffset + idx,
             globalIndex: prevOffset + idx,
             questionNumber: prevOffset + idx + 1,
             quizTitle: currentItem.title,
@@ -969,6 +1016,8 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
           const slice = chunkRes.quiz.questions.map((q, idx) => ({
             ...q,
             quizId: currentItem.id,
+            sourceQuizId: q.sourceQuizId || String(currentItem.id),
+            sourceQuestionIndex: nextOffset + idx,
             globalIndex: nextOffset + idx,
             questionNumber: nextOffset + idx + 1,
             quizTitle: currentItem.title,
@@ -1052,6 +1101,8 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
         initialQuestions = chunkRes.quiz.questions.map((q, idx) => ({
           ...q,
           quizId: targetQuizId,
+          sourceQuizId: q.sourceQuizId || String(targetQuizId),
+          sourceQuestionIndex: initialOffset + idx,
           globalIndex: initialOffset + idx,
           questionNumber: initialOffset + idx + 1,
           quizTitle: quizSummary.title,
@@ -1066,7 +1117,6 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       setLastViewedIndex(bookmarkIndex);
       setReaderShowAnswers(isShow);
       setUserChoices(savedChoices);
-      setExpandedIndices({});
 
       const itemObj = {
         id: targetQuizId,
@@ -1188,6 +1238,11 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       const slice = topicQuestions.slice(initialOffset, initialOffset + initialLimit).map((q, idx) => ({
         ...q,
         quizId: topicId,
+        sourceQuizId: q.sourceQuizId || null,
+        sourceQuestionIndex:
+          q.sourceQuestionIndex !== undefined && q.sourceQuestionIndex !== null
+            ? q.sourceQuestionIndex
+            : null,
         globalIndex: initialOffset + idx,
         questionNumber: initialOffset + idx + 1,
         quizTitle: topicName,
@@ -1201,7 +1256,6 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       setLastViewedIndex(bookmarkIndex);
       setReaderShowAnswers(isShow);
       setUserChoices(savedChoices);
-      setExpandedIndices({});
 
       const itemObj = {
         id: topicId,
@@ -1437,13 +1491,6 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     return () => backSub.remove();
   }, [selectedFolder, handleCloseReader]);
 
-  const toggleExpand = useCallback((globalIdx) => {
-    setExpandedIndices((prev) => ({
-      ...prev,
-      [globalIdx]: prev[globalIdx] === false ? true : false,
-    }));
-  }, []);
-
   const handleSelectOption = useCallback((qIndex, optIndex) => {
     setUserChoices((prev) => {
       const updated = { ...prev, [qIndex]: optIndex };
@@ -1575,6 +1622,110 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     setChatModalVisible(true);
   }, []);
 
+  const buildCollectionRef = useCallback((item, fallbackIdx) => {
+    const candidateQuizId =
+      item?.sourceQuizId ||
+      (item?.quizId && /^[0-9a-fA-F]{24}$/.test(String(item.quizId)) ? String(item.quizId) : null) ||
+      (readerItemRef.current?.id && /^[0-9a-fA-F]{24}$/.test(String(readerItemRef.current.id))
+        ? String(readerItemRef.current.id)
+        : null);
+
+    const candidateQId =
+      item?._id && /^[0-9a-fA-F]{24}$/.test(String(item._id)) ? String(item._id) : null;
+
+    const candidateIdx =
+      item?.sourceQuestionIndex !== undefined && item?.sourceQuestionIndex !== null
+        ? Number(item.sourceQuestionIndex)
+        : item?.globalIndex !== undefined && item?.globalIndex !== null
+        ? Number(item.globalIndex)
+        : fallbackIdx !== undefined
+        ? Number(fallbackIdx)
+        : null;
+
+    return {
+      quizId: candidateQuizId,
+      questionId: candidateQId,
+      questionIndex: Number.isInteger(candidateIdx) && candidateIdx >= 0 ? candidateIdx : null,
+    };
+  }, []);
+
+  const handleOpenSaveToCollection = useCallback((item, globalIdx) => {
+    const ref = buildCollectionRef(item, globalIdx);
+    if (!ref.quizId) {
+      Alert.alert(
+        'Cannot Save',
+        'Please reopen this study module to save this question to a collection.'
+      );
+      return;
+    }
+    const qNum = item.questionNumber || (globalIdx !== undefined ? globalIdx + 1 : '');
+    const snippet = String(item.questionText || '').replace(/\s+/g, ' ').slice(0, 56);
+    setActiveQuestionForCollection(ref);
+    setActiveQuestionLabel(qNum ? `Q${qNum}: ${snippet}...` : snippet);
+    setCollectionModalVisible(true);
+    loadCollections(collections.length === 0);
+  }, [buildCollectionRef, loadCollections, collections.length]);
+
+  const handleOpenManageCollections = useCallback(() => {
+    setActiveQuestionForCollection(null);
+    setActiveQuestionLabel('');
+    setCollectionModalVisible(true);
+    loadCollections(collections.length === 0);
+  }, [loadCollections, collections.length]);
+
+  const handleOpenCollectionReader = useCallback(async (col) => {
+    const colId = String(col.id || col._id);
+    if (!colId) return;
+    try {
+      setOpeningTitle(col.name || 'Collection');
+      setIsOpeningReader(true);
+      setLoadingCardId(colId);
+
+      const res = await fetchCollectionByIdApi(colId);
+      const questions = Array.isArray(res?.questions) ? res.questions : [];
+      if (questions.length === 0) {
+        setIsOpeningReader(false);
+        setLoadingCardId(null);
+        Alert.alert(
+          col.name || 'Collection',
+          'This collection is empty. Tap the bookmark icon on any question in Study PDF mode to add it here!'
+        );
+        return;
+      }
+
+      isInitialMountRef.current = true;
+      targetScrollIndexRef.current = 0;
+      lastViewedIndexRef.current = 0;
+      setInitialBookmarkIndex(0);
+      setLastViewedIndex(0);
+      setReaderShowAnswers(false);
+      setUserChoices({});
+      setReaderFullQuestions(questions);
+
+      setReaderItem({
+        id: colId,
+        title: col.name || 'Collection',
+        subject: 'Saved Collection',
+        type: 'collection',
+        folderType: 'collection',
+        totalCount: questions.length,
+        startIndex: 0,
+        endIndex: questions.length - 1,
+        allQuestions: questions,
+      });
+
+      setTimeout(() => {
+        setIsOpeningReader(false);
+        setLoadingCardId(null);
+        isInitialMountRef.current = false;
+      }, 250);
+    } catch (err) {
+      setIsOpeningReader(false);
+      setLoadingCardId(null);
+      Alert.alert('Collection Error', err.response?.data?.message || err.message || 'Failed to open collection.');
+    }
+  }, []);
+
   const questionKeyExtractor = useCallback((item, index) => {
     return getQuestionKey(item, index);
   }, []);
@@ -1585,12 +1736,18 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     const hasAiExplanation = aiExplanations[qKey] || item.aiExplanation;
     const isThisLoading = loadingAiIdx === qKey || (loadingAiIdx !== null && (loadingAiIdx === globalIdx || loadingAiIdx === item.questionNumber));
 
+    const colRef = buildCollectionRef(item, globalIdx);
+    const isSavedInCollection = Boolean(
+      colRef.quizId && (
+        (colRef.questionId && savedQuestionKeySet.idSet.has(`${colRef.quizId}::id::${colRef.questionId}`)) ||
+        (colRef.questionIndex !== null && savedQuestionKeySet.idxSet.has(`${colRef.quizId}::idx::${colRef.questionIndex}`))
+      )
+    );
+
     return (
       <PdfQuestionCard
         item={item}
         index={globalIdx}
-        isExpanded={expandedIndices[globalIdx] !== false}
-        onToggleExpand={toggleExpand}
         showAnswers={readerShowAnswers}
         userChoice={userChoices[globalIdx]}
         onSelectOption={handleSelectOption}
@@ -1598,18 +1755,21 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
         isLoadingAi={Boolean(isThisLoading)}
         onGenerateAiExplanation={handleGenerateAiExplanation}
         onOpenAiChat={handleOpenAiChat}
+        isSavedInCollection={isSavedInCollection}
+        onSaveToCollection={handleOpenSaveToCollection}
       />
     );
   }, [
-    expandedIndices,
     readerShowAnswers,
     userChoices,
     aiExplanations,
     loadingAiIdx,
-    toggleExpand,
     handleSelectOption,
     handleGenerateAiExplanation,
     handleOpenAiChat,
+    buildCollectionRef,
+    savedQuestionKeySet,
+    handleOpenSaveToCollection,
   ]);
 
   // Memoized count of ONLY the correct answers selected in the study PDF view page
@@ -1677,7 +1837,9 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
   // ----------------------------------------------------
   if (readerItem) {
     const readerTypeLabel =
-      readerItem.type === 'topic'
+      readerItem.type === 'collection'
+        ? 'My Collection'
+        : readerItem.type === 'topic'
         ? 'Topic Module'
         : readerItem.type === 'nec' || readerItem.folderType === 'nec'
         ? 'NEC Exam Set'
@@ -1688,7 +1850,9 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
         : 'Medical Book';
 
     const readerBannerBadgeLabel =
-      readerItem.type === 'topic'
+      readerItem.type === 'collection'
+        ? 'SAVED COLLECTION'
+        : readerItem.type === 'topic'
         ? 'TOPIC MODULE'
         : readerItem.type === 'nec' || readerItem.folderType === 'nec'
         ? 'NEC LICENSE EXAM SET'
@@ -1701,9 +1865,8 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     const totalDocCount = readerItem.totalCount || readerItem.allQuestions.length;
 
     return (
-      <SafeAreaView style={styles.pdfContainer}>
+      <SafeAreaView key="study-reader-view" style={styles.pdfContainer} edges={['top', 'bottom', 'left', 'right']}>
         <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-        <WatermarkOverlay tone="light" />
         
         {/* PDF Reader Top Navigation Bar */}
         <View style={styles.pdfHeader}>
@@ -1766,15 +1929,17 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
         </View>
 
         {/* PDF Document Questions Virtualized FlatList Optimized for Max Refresh Rate (60/90/120fps) */}
+        <View style={styles.pdfContentArea}>
         <FlatList
+          key="study-reader-flatlist"
           ref={flatListRef}
           data={readerItem.allQuestions}
           extraData={{
             aiExplanations,
             loadingAiIdx,
-            expandedIndices,
             userChoices,
             readerShowAnswers,
+            savedQuestionKeySet,
           }}
           keyExtractor={questionKeyExtractor}
           renderItem={renderQuestionItem}
@@ -1878,12 +2043,25 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
             </View>
           }
         />
+        </View>
 
         {/* AI Chat Modal Pre-fed with Question Context */}
         <AiChatModal
           visible={chatModalVisible}
           questionContext={activeQuestionForChat}
           onClose={() => setChatModalVisible(false)}
+        />
+
+        {/* Save Single Question to Collection Modal (max 10 collections/user) */}
+        <SaveToCollectionModal
+          visible={collectionModalVisible}
+          questionRef={activeQuestionForCollection}
+          questionLabel={activeQuestionLabel}
+          collections={collections}
+          maxCollections={maxCollections}
+          loading={collectionsLoading}
+          onClose={() => setCollectionModalVisible(false)}
+          onCollectionsChange={(updated) => setCollections(updated)}
         />
 
         {/* Full screen loading animation during opening transitions */}
@@ -1908,6 +2086,7 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
   // ----------------------------------------------------
   return (
     <SafeAreaView
+      key="study-directory-view"
       edges={hideBottomBar ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
       style={[styles.container, isGlass && styles.containerGlass]}
     >
@@ -1941,8 +2120,21 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
           </TouchableOpacity>
           <ChevronRight size={13} color="#64748b" style={{ marginHorizontal: 4 }} />
           <Text style={[styles.breadcrumbActiveText, isGlass && { color: '#0f172a' }]} numberOfLines={1}>
-            {activeFolder ? `${activeFolder.name} (${activeFolder.files ? activeFolder.files.length : 0})` : 'Folder'}
+            {selectedFolder === 'collections'
+              ? `My Collections (${collections.length}/${maxCollections})`
+              : activeFolder
+              ? `${activeFolder.name} (${activeFolder.files ? activeFolder.files.length : 0})`
+              : 'Folder'}
           </Text>
+          {selectedFolder === 'collections' && (
+            <TouchableOpacity
+              style={styles.manageColBtn}
+              onPress={handleOpenManageCollections}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.manageColBtnText}>+ Manage</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -2082,7 +2274,100 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
               </TouchableOpacity>
             );
           })}
+
+          {/* My Collections Folder Card (max 10 collections per user, synced with MongoDB refs) */}
+          <TouchableOpacity
+            style={[
+              styles.folderOverviewCard,
+              styles.folderCardCollections,
+              isGlass && styles.folderCardCollectionsGlass,
+            ]}
+            activeOpacity={0.85}
+            onPress={() => {
+              setSelectedFolder('collections');
+              loadCollections(collections.length === 0);
+            }}
+          >
+            <View style={styles.folderCardHeader}>
+              <Text style={[styles.folderCardTitle, isGlass && { color: '#0f172a' }]}>
+                My Collections
+              </Text>
+              <View style={[styles.folderBadge, { backgroundColor: 'rgba(99, 102, 241, 0.16)' }]}>
+                <Text style={[styles.folderBadgeText, { color: isGlass ? '#4f46e5' : '#a5b4fc' }]}>
+                  {collections.length}/{maxCollections} Sets
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.folderCardDesc, isGlass && { color: '#64748b' }]}>
+              {collections.reduce((sum, c) => sum + (c.itemCount || c.items?.length || 0), 0)} saved questions across your personal revision collections
+            </Text>
+            <View style={styles.folderCardFooter}>
+              <Text style={[styles.folderExploreText, { color: isGlass ? '#4f46e5' : '#a5b4fc' }]}>
+                Open My Collections
+              </Text>
+              <ChevronRight size={14} color={isGlass ? '#4f46e5' : '#a5b4fc'} />
+            </View>
+          </TouchableOpacity>
         </ScrollView>
+        )
+      ) : selectedFolder === 'collections' ? (
+        collectionsLoading && collections.length === 0 ? (
+          <PageLoadingAnimation
+            title="Loading My Collections..."
+            subtitle="Fetching your saved question references..."
+            icon={Bookmark}
+          />
+        ) : collections.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Bookmark size={46} color={isGlass ? '#94a3b8' : '#475569'} />
+            <Text style={[styles.emptyTitle, isGlass && { color: '#0f172a' }]}>
+              No Collections Yet
+            </Text>
+            <Text style={[styles.emptySubtitle, isGlass && { color: '#64748b' }]}>
+              Create up to {maxCollections} personal collections and save any single question using the bookmark icon in Study PDF mode.
+            </Text>
+            <TouchableOpacity
+              style={[styles.reloadBtn, isGlass && styles.reloadBtnGlass]}
+              onPress={handleOpenManageCollections}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.reloadBtnText}>Create Collection</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.cardsGridPadding} showsVerticalScrollIndicator={false}>
+            {collections.map((col) => {
+              const colId = String(col.id || col._id);
+              const accent = col.color || '#6366f1';
+              const qCount = col.itemCount || col.items?.length || 0;
+              return (
+                <TouchableOpacity
+                  key={colId}
+                  style={[
+                    styles.directoryCard,
+                    { borderLeftWidth: 4, borderLeftColor: accent },
+                    isGlass && styles.directoryCardGlass,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => handleOpenCollectionReader(col)}
+                >
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={[styles.cardTitle, isGlass && { color: '#0f172a' }]} numberOfLines={1}>
+                      {col.name}
+                    </Text>
+                    <View style={[styles.countBadge, { borderColor: accent }]}>
+                      <Text style={[styles.countBadgeText, { color: accent }]}>
+                        {qCount} {qCount === 1 ? 'MCQ' : 'MCQs'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.cardSubject, isGlass && { color: '#64748b' }]}>
+                    Personal Collection • Tap to open in Study PDF view
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         )
       ) : filteredCards.length === 0 ? (
         <View style={styles.emptyContainer}>
@@ -2096,6 +2381,7 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
         </View>
       ) : (
         <FlatList
+          key="study-directory-flatlist"
           data={filteredCards}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.cardsGridPadding}
@@ -2204,6 +2490,18 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
 
       {/* Fixed Bottom Navigation Footer Bar */}
       {!hideBottomBar && <BottomTabBar activeTab="Study" onTabPress={handleTabPress} />}
+
+      {/* Manage / Create Collections Modal (max 10 collections/user) */}
+      <SaveToCollectionModal
+        visible={collectionModalVisible}
+        questionRef={activeQuestionForCollection}
+        questionLabel={activeQuestionLabel}
+        collections={collections}
+        maxCollections={maxCollections}
+        loading={collectionsLoading}
+        onClose={() => setCollectionModalVisible(false)}
+        onCollectionsChange={(updated) => setCollections(updated)}
+      />
     </SafeAreaView>
   );
 }
@@ -2609,7 +2907,12 @@ const styles = StyleSheet.create({
   // ----------------------------------------------------
   pdfContainer: {
     flex: 1,
+    backgroundColor: '#ffffff',
+  },
+  pdfContentArea: {
+    flex: 1,
     backgroundColor: '#f8fafc',
+    position: 'relative',
   },
   pdfHeader: {
     flexDirection: 'row',
@@ -2798,6 +3101,39 @@ const styles = StyleSheet.create({
     color: '#64748b',
     marginHorizontal: 6,
     textAlign: 'right',
+  },
+  pdfSaveBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
+  },
+  folderCardCollections: {
+    borderColor: 'rgba(99, 102, 241, 0.45)',
+    backgroundColor: '#161b33',
+  },
+  folderCardCollectionsGlass: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+    borderLeftWidth: 4,
+    borderLeftColor: '#4f46e5',
+    shadowColor: '#64748b',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  manageColBtn: {
+    marginLeft: 'auto',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#4f46e5',
+  },
+  manageColBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   pdfQBody: {
     paddingHorizontal: 10,

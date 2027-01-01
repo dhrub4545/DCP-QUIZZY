@@ -164,10 +164,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   containerDark: {
-    backgroundColor: '#0f172a',
+    backgroundColor: '#070b14',
   },
   containerGlass: {
-    backgroundColor: '#f2f2f7',
+    backgroundColor: '#f3f6fc',
   },
   screensContainer: {
     flex: 1,

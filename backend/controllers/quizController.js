@@ -264,7 +264,8 @@ const getQuestionsByTopic = async (req, res) => {
 
     for (const quiz of quizzes) {
       if (Array.isArray(quiz.questions)) {
-        for (const q of quiz.questions) {
+        for (let qIdx = 0; qIdx < quiz.questions.length; qIdx++) {
+          const q = quiz.questions[qIdx];
           const qTopic = (q.topic || '').trim().toLowerCase();
           const qSubject = (quiz.subject || '').trim().toLowerCase();
 
@@ -276,6 +277,8 @@ const getQuestionsByTopic = async (req, res) => {
           ) {
             topicQuestions.push({
               _id: q._id,
+              sourceQuizId: String(quiz._id),
+              sourceQuestionIndex: qIdx,
               questionNumber: q.questionNumber,
               topic: q.topic || quiz.subject || 'General',
               questionText: q.questionText,

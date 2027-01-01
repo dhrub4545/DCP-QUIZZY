@@ -16,7 +16,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Mail, Lock, User, ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react-native';
+import { Mail, Lock, User, ArrowRight, Eye, EyeOff } from 'lucide-react-native';
 import { loginApi, registerApi } from '../services/api';
 import { setCachedUserProfile } from '../services/appStateCache';
 
@@ -247,11 +247,8 @@ export default function LoginScreen({ navigation }) {
 
             {/* Footer */}
             <View style={styles.footerRow}>
-              <View style={{ marginRight: 5 }}>
-                <Sparkles size={13} color="#2563eb" />
-              </View>
               <Text style={styles.footerText}>
-                Powered by Gemini Flash-Lite AI Engine
+                Powered by AI
               </Text>
             </View>
           </View>

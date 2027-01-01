@@ -14,7 +14,6 @@ import { fetchQuizById } from '../services/api';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import ZoomableImageCard from '../components/ZoomableImageCard';
 import PageLoadingAnimation from '../components/PageLoadingAnimation';
-import WatermarkOverlay from '../components/WatermarkOverlay';
 
 export default function TestScreen({ route, navigation }) {
   const {
@@ -175,7 +174,6 @@ export default function TestScreen({ route, navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <WatermarkOverlay tone="dark" />
       {/* Top Header Navigation */}
       <View style={styles.topNav}>
         <TouchableOpacity style={styles.iconNavBtn} onPress={() => confirmSubmitTest()}>

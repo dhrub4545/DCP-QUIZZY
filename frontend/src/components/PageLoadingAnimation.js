@@ -131,10 +131,10 @@ const styles = StyleSheet.create({
     minHeight: 280,
   },
   containerDark: {
-    backgroundColor: '#0f172a',
+    backgroundColor: 'transparent',
   },
   containerGlass: {
-    backgroundColor: '#f2f2f7',
+    backgroundColor: 'transparent',
   },
   modalBackdrop: {
     flex: 1,

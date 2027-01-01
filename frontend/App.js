@@ -52,11 +52,11 @@ const customDarkTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: '#0f172a',
-    card: '#1e293b',
+    background: '#070b14',
+    card: '#0d1322',
     text: '#f8fafc',
-    border: '#334155',
-    primary: '#6366f1',
+    border: 'rgba(255, 255, 255, 0.1)',
+    primary: '#818cf8',
   },
 };
 
@@ -64,7 +64,7 @@ const customLightTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: '#f2f2f7',
+    background: '#f3f6fc',
     card: '#ffffff',
     text: '#0f172a',
     border: '#e2e8f0',
@@ -77,12 +77,12 @@ function AppNavigator() {
 
   return (
     <NavigationContainer theme={isGlass ? customLightTheme : customDarkTheme}>
-      <StatusBar style={isGlass ? 'dark' : 'light'} backgroundColor={isGlass ? '#f2f2f7' : '#0f172a'} />
+      <StatusBar style={isGlass ? 'dark' : 'light'} backgroundColor={isGlass ? '#f3f6fc' : '#070b14'} />
       <Stack.Navigator
         initialRouteName="Login"
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: isGlass ? '#f2f2f7' : '#0f172a' },
+          contentStyle: { backgroundColor: isGlass ? '#f3f6fc' : '#070b14' },
           animation: 'slide_from_right',
           freezeOnBlur: false,
         }}

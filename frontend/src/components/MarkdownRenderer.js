@@ -867,9 +867,13 @@ function FlowchartTreeRenderer({ text, theme = 'dark' }) {
  * Fully memoized for 60fps/120fps smooth scrolling in large question lists.
  */
 const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, textStyle, theme = 'dark', style, explanationImage }) {
+  const blocks = React.useMemo(() => {
+    if (!content && !explanationImage) return [];
+    return parseMarkdownBlocks(content || '', explanationImage);
+  }, [content, explanationImage]);
+
   if (!content && !explanationImage) return null;
 
-  const blocks = React.useMemo(() => parseMarkdownBlocks(content || '', explanationImage), [content, explanationImage]);
   const defaultTextColor = theme === 'light' ? '#1e293b' : '#cbd5e1';
 
   return (
