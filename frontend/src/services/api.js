@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import axios from 'axios';
+import { assertSecureUrl, getSecurityHeaders } from '../utils/security';
 
 let authToken = null;
 
@@ -53,16 +54,33 @@ const api = axios.create({
   timeout: 0, // 0 = No client-side timeout; wait until backend sends response or error
 });
 
-// Secure Request Interceptor: Attach JWT Bearer Token to all outgoing requests
+// Secure Request Interceptor: Attach JWT Bearer Token & lightweight security headers
 api.interceptors.request.use((config) => {
-  config.baseURL = getBackendBaseUrl();
+  config.baseURL = assertSecureUrl(getBackendBaseUrl());
   if (authToken) {
     config.headers.Authorization = `Bearer ${authToken}`;
   }
+  const secHeaders = getSecurityHeaders();
+  Object.keys(secHeaders).forEach((k) => {
+    config.headers[k] = secHeaders[k];
+  });
   return config;
 }, (error) => {
   return Promise.reject(error);
 });
+
+// Response Interceptor: clear invalid/expired JWT tokens cleanly
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const url = error?.config?.url || '';
+    if (status === 401 && !url.includes('/auth/login') && !url.includes('/auth/register')) {
+      authToken = null;
+    }
+    return Promise.reject(error);
+  }
+);
 
 // Auth APIs
 export const registerApi = async (userData) => {
@@ -94,6 +112,11 @@ export const fetchQuizById = async (id) => {
 
 export const fetchQuizChunkApi = async (id, offset = 0, limit = 40) => {
   const response = await api.get(`/quizzes/${id}?offset=${offset}&limit=${limit}`);
+  return response.data;
+};
+
+export const fetchQuizAnswerKeyApi = async (id) => {
+  const response = await api.get(`/quizzes/${id}/answer-key`);
   return response.data;
 };
 

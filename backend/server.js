@@ -11,6 +11,8 @@ const historyRoutes = require('./routes/historyRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const authRoutes = require('./routes/authRoutes');
 const authMiddleware = require('./middleware/authMiddleware');
+const { userApiLimiter } = require('./middleware/usageGuard');
+const verifyPlayIntegrity = require('./middleware/integrityMiddleware');
 
 // Connect to MongoDB and run topic indexing synchronization
 connectDB().then(() => {
@@ -126,8 +128,22 @@ app.use('/api/auth/register', authLimiter);
 app.use('/api/ai/', aiLimiter);
 app.use('/api/', apiLimiter);
 
-// JWT Security Verification Middleware
+// JWT Security Verification Middleware (strict auth on protected APIs)
 app.use(authMiddleware);
+
+// Device / APK Integrity Hook (activated via REQUIRE_PLAY_INTEGRITY=true)
+app.use('/api/', verifyPlayIntegrity);
+
+// Per-user API Rate Limiter (protects against single-account abuse without blocking shared Wi-Fi IPs)
+app.use('/api/', userApiLimiter);
+
+// Prevent browsers/proxies/CDNs from caching sensitive quiz/history/AI payloads on disk
+app.use(['/api/quizzes', '/api/history', '/api/ai'], (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  next();
+});
 
 // API Routes
 app.use('/api/quizzes', quizRoutes);

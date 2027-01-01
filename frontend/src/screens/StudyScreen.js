@@ -38,7 +38,8 @@ import {
   Shield,
   RotateCcw,
 } from 'lucide-react-native';
-import { fetchQuizzes, fetchQuizById, fetchQuizChunkApi, fetchAiExplanationApi, fetchQuestionsByTopicApi, fetchStudyStructureApi } from '../services/api';
+import { fetchQuizzes, fetchQuizById, fetchQuizChunkApi, fetchQuizAnswerKeyApi, fetchAiExplanationApi, fetchQuestionsByTopicApi, fetchStudyStructureApi } from '../services/api';
+import WatermarkOverlay from '../components/WatermarkOverlay';
 import { saveStudyProgress, getStudyProgress, getAllStudyProgress, getPreservedStudyStructure, savePreservedStudyStructure } from '../services/storage';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import ZoomableImageCard from '../components/ZoomableImageCard';
@@ -334,10 +335,6 @@ const PdfQuestionCard = memo(({
           {aiExplanation ? (
             <View style={styles.pdfAiExpBox}>
               <View style={styles.pdfAiExpHeader}>
-                <View style={styles.pdfAiBadge}>
-                  <Sparkles size={11} color="#ffffff" />
-                  <Text style={styles.pdfAiBadgeText}>GEMINI 3.8 FLASH AI</Text>
-                </View>
                 <Text style={styles.pdfAiExpTitle}>In-Depth Explanation</Text>
               </View>
               <MarkdownRenderer content={aiExplanation} theme="light" />
@@ -397,6 +394,7 @@ function buildStudyStructureFromQuizzes(quizList) {
 
   const nmcleFiles = [];
   const paradiseFiles = [];
+  const necFiles = [];
   const medicalFiles = [];
   const customFiles = [];
   const dynamicFoldersMap = {};
@@ -454,13 +452,18 @@ function buildStudyStructureFromQuizzes(quizList) {
       updatedAt: q.updatedAt || q.createdAt,
     };
 
+    const folderLower = (q.folder || '').toLowerCase();
+
     if (isCustomFlag) {
       fileItem.folderType = 'custom';
       customFiles.push(fileItem);
-    } else if (subjectLower.includes('paradise') || titleLower.includes('paradise')) {
+    } else if (folderLower.includes('paradise') || subjectLower.includes('paradise') || titleLower.includes('paradise')) {
       fileItem.folderType = 'paradise';
       paradiseFiles.push(fileItem);
-    } else if (subjectLower.includes('nmcle') || titleLower.includes('nmcle')) {
+    } else if (folderLower.includes('nec') || subjectLower.includes('nec') || titleLower.includes('nec')) {
+      fileItem.folderType = 'nec';
+      necFiles.push(fileItem);
+    } else if (folderLower.includes('nmcle') || subjectLower.includes('nmcle') || titleLower.includes('nmcle')) {
       fileItem.folderType = 'nmcle';
       nmcleFiles.push(fileItem);
     } else if (STANDARD_MEDICAL_SUBJECTS.has(subjectLower)) {
@@ -488,6 +491,7 @@ function buildStudyStructureFromQuizzes(quizList) {
 
   const totalNmcleQuestions = nmcleFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
   const totalParadiseQuestions = paradiseFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
+  const totalNecQuestions = necFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
   const totalMedicalQuestions = medicalFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
   const totalCustomQuestions = customFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
 
@@ -521,19 +525,35 @@ function buildStudyStructureFromQuizzes(quizList) {
       themeBg: 'rgba(236, 72, 153, 0.15)',
       files: paradiseFiles,
     },
-    {
-      id: 'medicalsets',
-      name: 'Medical Sets',
-      badge: `${medicalFiles.length} Books`,
-      description: medicalDesc,
-      count: medicalFiles.length,
-      totalQuestions: totalMedicalQuestions,
-      folderType: 'book',
-      themeColor: '#38bdf8',
-      themeBg: 'rgba(2, 132, 199, 0.15)',
-      files: medicalFiles,
-    },
   ];
+
+  if (necFiles.length > 0) {
+    folders.push({
+      id: 'nec',
+      name: 'NEC Sets',
+      badge: `${necFiles.length} Sets`,
+      description: `${necFiles.length} Nepal Engineering Council License Exam Sets (${totalNecQuestions > 0 ? totalNecQuestions.toLocaleString() : '300'} MCQs)`,
+      count: necFiles.length,
+      totalQuestions: totalNecQuestions,
+      folderType: 'nec',
+      themeColor: '#10b981',
+      themeBg: 'rgba(16, 185, 129, 0.15)',
+      files: necFiles,
+    });
+  }
+
+  folders.push({
+    id: 'medicalsets',
+    name: 'Medical Sets',
+    badge: `${medicalFiles.length} Books`,
+    description: medicalDesc,
+    count: medicalFiles.length,
+    totalQuestions: totalMedicalQuestions,
+    folderType: 'book',
+    themeColor: '#38bdf8',
+    themeBg: 'rgba(2, 132, 199, 0.15)',
+    files: medicalFiles,
+  });
 
   Object.keys(dynamicFoldersMap).forEach((fName, idx) => {
     const fFiles = dynamicFoldersMap[fName];
@@ -634,8 +654,13 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
 
   // AI Explanation & Chat states
   const [aiExplanations, setAiExplanations] = useState({});
+  const aiExplanationsRef = useRef({});
   const [loadingAiIdx, setLoadingAiIdx] = useState(null);
   const loadingAiKeyRef = useRef(null);
+
+  useEffect(() => {
+    aiExplanationsRef.current = aiExplanations;
+  }, [aiExplanations]);
 
   // AI Chat Modal state
   const [chatModalVisible, setChatModalVisible] = useState(false);
@@ -1009,9 +1034,10 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       const bookmarkIndex = Number(savedProgress?.lastIndex || 0); // 0-based index
       const savedChoices = savedProgress?.userChoices || {};
       const isShow = cardShowAnswers[targetQuizId] ?? (savedProgress?.showAnswers || false);
-      const isParadise = (quizSummary.folderType === 'paradise') || (quizSummary.title || '').toUpperCase().includes('PARADISE') || ((quizSummary.subject || '').toUpperCase().includes('PARADISE'));
-      const isNmcle = !isParadise && ((quizSummary.title || '').toUpperCase().includes('NMCLE') || ((quizSummary.subject || '').toUpperCase().includes('NMCLE')));
-      const folderTypeVal = isParadise ? 'paradise' : isNmcle ? 'nmcle' : 'book';
+      const isNec = (quizSummary.folderType === 'nec') || (quizSummary.title || '').toUpperCase().includes('NEC') || ((quizSummary.subject || '').toUpperCase().includes('NEC'));
+      const isParadise = !isNec && ((quizSummary.folderType === 'paradise') || (quizSummary.title || '').toUpperCase().includes('PARADISE') || ((quizSummary.subject || '').toUpperCase().includes('PARADISE')));
+      const isNmcle = !isNec && !isParadise && ((quizSummary.title || '').toUpperCase().includes('NMCLE') || ((quizSummary.subject || '').toUpperCase().includes('NMCLE')));
+      const folderTypeVal = isNec ? 'nec' : isParadise ? 'paradise' : isNmcle ? 'nmcle' : 'book';
 
       const totalCount = quizSummary.questionCount || 180;
       const initialLimit = 20;
@@ -1060,18 +1086,23 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       setReaderItem(itemObj);
       persistProgress(itemObj, bookmarkIndex, savedChoices, isShow);
 
-      // Check if full quiz questions are cached or fetch in background for counter accuracy
+      // Fetch ONLY the lightweight answer-key indices (~1 KB) for counter accuracy
+      // instead of downloading the entire quiz question bank in the background
       const cachedFullQs = globalQuizQuestionsCache.get(targetQuizId);
       if (cachedFullQs && Array.isArray(cachedFullQs)) {
         setReaderFullQuestions(cachedFullQs);
       } else {
         setReaderFullQuestions(null);
-        fetchQuizById(targetQuizId)
+        fetchQuizAnswerKeyApi(targetQuizId)
           .then((res) => {
-            if (res && res.quiz && Array.isArray(res.quiz.questions)) {
-              globalQuizQuestionsCache.set(targetQuizId, res.quiz.questions);
+            if (res && Array.isArray(res.answerKey)) {
+              const compactKey = res.answerKey.map((correctOptionIndex, idx) => ({
+                globalIndex: idx,
+                correctOptionIndex,
+              }));
+              globalQuizQuestionsCache.set(targetQuizId, compactKey);
               if (readerItemRef.current?.id === targetQuizId) {
-                setReaderFullQuestions(res.quiz.questions);
+                setReaderFullQuestions(compactKey);
               }
             }
           })
@@ -1427,14 +1458,22 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
 
   const handleResetSelectedAnswers = useCallback(() => {
     const totalSelected = Object.keys(userChoices).length;
-    if (totalSelected === 0) {
-      Alert.alert('Reset Answers', 'No answers are currently selected in this session.');
+    const totalAiExplanations = Object.keys(aiExplanationsRef.current).length;
+    if (totalSelected === 0 && totalAiExplanations === 0) {
+      Alert.alert(
+        'Reset Answers',
+        'No answers or generated AI explanations are currently shown in this session.'
+      );
       return;
     }
 
+    const summaryParts = [];
+    if (totalSelected > 0) summaryParts.push(`selected answers (${totalSelected})`);
+    if (totalAiExplanations > 0) summaryParts.push(`generated AI explanations (${totalAiExplanations})`);
+
     Alert.alert(
-      'Reset Selected Answers',
-      `Are you sure you want to clear your selected answers for all ${totalSelected} question(s) in this document?`,
+      'Reset Study Session',
+      `Are you sure you want to clear your ${summaryParts.join(' and ')} in this document?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -1442,6 +1481,17 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
           style: 'destructive',
           onPress: () => {
             setUserChoices({});
+            aiExplanationsRef.current = {};
+            setAiExplanations({});
+            setReaderItem((prev) => {
+              if (!prev || !Array.isArray(prev.allQuestions)) return prev;
+              const cleared = prev.allQuestions.map((q) => {
+                if (!q.aiExplanation) return q;
+                const { aiExplanation, ...rest } = q;
+                return rest;
+              });
+              return { ...prev, allQuestions: cleared };
+            });
             if (readerItemRef.current) {
               persistProgress(
                 readerItemRef.current,
@@ -1466,15 +1516,22 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       const correctAnswerLetter =
         item.correctAnswerLetter || optionLabels[correctOptIdx] || 'A';
 
+      const isRegenerate = Boolean(aiExplanationsRef.current[qKey] || item.aiExplanation);
       const res = await fetchAiExplanationApi({
         questionText: item.questionText,
         options: item.options || [],
         correctAnswerLetter,
         explanation: item.explanation || '',
-        forceRefresh: Boolean(aiExplanations[qKey] || item.aiExplanation),
+        forceRefresh: isRegenerate,
+        questionId: item._id || null,
+        quizId: item.quizId || readerItemRef.current?.id || null,
       });
 
       if (res && res.explanation) {
+        aiExplanationsRef.current = {
+          ...aiExplanationsRef.current,
+          [qKey]: res.explanation,
+        };
         setAiExplanations((prev) => ({
           ...prev,
           [qKey]: res.explanation,
@@ -1622,6 +1679,8 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     const readerTypeLabel =
       readerItem.type === 'topic'
         ? 'Topic Module'
+        : readerItem.type === 'nec' || readerItem.folderType === 'nec'
+        ? 'NEC Exam Set'
         : readerItem.type === 'paradise' || readerItem.folderType === 'paradise'
         ? 'Paradise Set'
         : readerItem.type === 'nmcle' || readerItem.folderType === 'nmcle'
@@ -1631,6 +1690,8 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     const readerBannerBadgeLabel =
       readerItem.type === 'topic'
         ? 'TOPIC MODULE'
+        : readerItem.type === 'nec' || readerItem.folderType === 'nec'
+        ? 'NEC LICENSE EXAM SET'
         : readerItem.type === 'paradise' || readerItem.folderType === 'paradise'
         ? 'PARADISE MODEL SET'
         : readerItem.type === 'nmcle' || readerItem.folderType === 'nmcle'
@@ -1642,6 +1703,7 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
     return (
       <SafeAreaView style={styles.pdfContainer}>
         <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+        <WatermarkOverlay tone="light" />
         
         {/* PDF Reader Top Navigation Bar */}
         <View style={styles.pdfHeader}>
@@ -1952,13 +2014,16 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
             {folders.map((folder) => {
             const folderColor = folder.themeColor || '#818cf8';
             const folderBg = folder.themeBg || 'rgba(99, 102, 241, 0.15)';
+            const isNec = folder.id === 'nec' || folder.folderType === 'nec';
             const isNmcle = folder.id === 'nmcle' || folder.folderType === 'nmcle';
             const isParadise = folder.id === 'paradise' || folder.folderType === 'paradise';
             const isBook = folder.id === 'medicalsets' || folder.folderType === 'book';
             const isTopic = folder.id === 'topic' || folder.folderType === 'topic';
             const isCustom = folder.id === 'custom' || folder.folderType === 'custom';
 
-            const cardStyle = isNmcle
+            const cardStyle = isNec
+              ? styles.folderCardNec
+              : isNmcle
               ? styles.folderCardNmcle
               : isParadise
               ? styles.folderCardParadise
@@ -1970,7 +2035,9 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
               ? styles.folderCardCustom
               : { borderColor: folderColor, backgroundColor: '#181f38' };
 
-            const glassStyle = isNmcle
+            const glassStyle = isNec
+              ? styles.folderCardNecGlass
+              : isNmcle
               ? styles.folderCardNmcleGlass
               : isParadise
               ? styles.folderCardParadiseGlass
@@ -2288,6 +2355,10 @@ const styles = StyleSheet.create({
   folderCardParadise: {
     borderColor: 'rgba(236, 72, 153, 0.4)',
     backgroundColor: '#2e1529',
+  },
+  folderCardNec: {
+    borderColor: 'rgba(16, 185, 129, 0.4)',
+    backgroundColor: '#0d281e',
   },
   folderCardBook: {
     borderColor: 'rgba(2, 132, 199, 0.4)',
@@ -3047,6 +3118,16 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     borderLeftWidth: 4,
     borderLeftColor: '#ec4899',
+    shadowColor: '#64748b',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  folderCardNecGlass: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+    borderLeftWidth: 4,
+    borderLeftColor: '#10b981',
     shadowColor: '#64748b',
     shadowOpacity: 0.06,
     shadowRadius: 8,

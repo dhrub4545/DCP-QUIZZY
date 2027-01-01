@@ -53,6 +53,8 @@ export default function ResultScreen({ route, navigation }) {
     }
 
     return {
+      questionId: q._id || null,
+      questionNumber: q.questionNumber || (idx + 1),
       questionText: q.questionText || '',
       topic: q.topic || 'General',
       options: q.options || [],
@@ -100,14 +102,17 @@ export default function ResultScreen({ route, navigation }) {
   }, [quiz, historySaved]);
 
   const handleGenerateAiExplanation = async (q, idx) => {
-    if (aiExplanations[idx]) return;
+    if (loadingAiIdx === idx) return;
     try {
       setLoadingAiIdx(idx);
       const res = await fetchAiExplanationApi({
         questionText: q.questionText,
         options: q.options,
         correctAnswerLetter: q.correctAnswerLetter || optionLabels[q.correctOptionIndex],
-        explanation: q.explanation
+        explanation: q.explanation,
+        forceRefresh: Boolean(aiExplanations[idx]),
+        questionId: q._id || null,
+        quizId: quiz?._id || null,
       });
 
       if (res && res.explanation) {
@@ -294,10 +299,6 @@ export default function ResultScreen({ route, navigation }) {
                     {aiExplanations[idx] && (
                       <View style={styles.aiExpBox}>
                         <View style={styles.aiExpHeader}>
-                          <View style={styles.aiBadge}>
-                            <Sparkles size={11} color="#ffffff" />
-                            <Text style={styles.aiBadgeText}>GEMINI 3.8 FLASH AI</Text>
-                          </View>
                           <Text style={styles.aiExpTitle}>In-Depth Explanation</Text>
                         </View>
                         <MarkdownRenderer content={aiExplanations[idx]} />
@@ -571,8 +572,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   aiExpTitle: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
     color: '#c084fc',
   },
   aiBtnRow: {

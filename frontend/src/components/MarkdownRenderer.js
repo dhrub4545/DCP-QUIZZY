@@ -876,9 +876,10 @@ const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, textSty
     <View style={[styles.container, style]}>
       {blocks.map((block, index) => {
         if (block.type === 'heading') {
+          const hStyle = headingStyle(block.level, theme);
           return (
-            <Text key={index} style={[styles.heading, headingStyle(block.level, theme)]}>
-              {block.text}
+            <Text key={index} style={[styles.heading, hStyle]}>
+              {renderFormattedInlineText(block.text, theme, hStyle.color)}
             </Text>
           );
         }
@@ -1299,7 +1300,7 @@ function cleanLatexFormulas(rawStr) {
   return text;
 }
 
-function renderFormattedInlineText(text, theme = 'dark') {
+function renderFormattedInlineText(text, theme = 'dark', boldColorOverride = null) {
   if (!text) return '';
   const sanitized = cleanLatexFormulas(text);
   let cleanText = String(sanitized)
@@ -1316,35 +1317,41 @@ function renderFormattedInlineText(text, theme = 'dark') {
   // Collapse consecutive bold boundary tokens like **** **** or ******* into a space
   cleanText = cleanText.replace(/\*{2,}\s*\*{2,}/g, ' ');
 
-  // Normalize bold with inner leading/trailing spaces e.g. ** text** or **text ** -> **text**
-  cleanText = cleanText
-    .replace(/\*\*\s+([^\*]+?)\*\*/g, '**$1**')
-    .replace(/\*\*([^\*]+?)\s+\*\*/g, '**$1**');
-
-  // Normalize asymmetric/typo asterisks like *Word** or **Word* into standard **Word**
-  cleanText = cleanText
-    .replace(/(^|[^\*])\*([^\*\s][^\*]*?)\*\*([^\*]|$)/g, '$1**$2**$3')
-    .replace(/(^|[^\*])\*\*([^\*\s][^\*]*?)\*([^\*]|$)/g, '$1**$2**$3');
-
   const isLight = theme === 'light';
 
-  const regex = /(\*{2,}[^*]+\*{2,}|`[^`]+`)/g;
+  const regex = /(\*{2,}[^*]+\*{2,}|\*[^\s*](?:[^*]*[^\s*])?\*|`[^`]+`)/g;
   const parts = cleanText.split(regex);
 
   return parts.map((part, idx) => {
     if (!part) return null;
 
     if (/^\*{2,}/.test(part) && /\*{2,}$/.test(part)) {
+      const isBoldItalic = /^\*{3,}/.test(part) && /\*{3,}$/.test(part);
       const boldContent = part.replace(/^\*{2,}|\*{2,}$/g, '');
       return (
         <Text
           key={idx}
           style={{
             fontWeight: '700',
-            color: isLight ? '#0f172a' : '#f8fafc',
+            fontStyle: isBoldItalic ? 'italic' : 'normal',
+            color: boldColorOverride || (isLight ? '#0f172a' : '#f8fafc'),
           }}
         >
           {cleanLatexFormulas(boldContent)}
+        </Text>
+      );
+    }
+
+    if (/^\*[^\s*](?:[^*]*[^\s*])?\*$/.test(part)) {
+      const italicContent = part.slice(1, -1);
+      return (
+        <Text
+          key={idx}
+          style={{
+            fontStyle: 'italic',
+          }}
+        >
+          {cleanLatexFormulas(italicContent)}
         </Text>
       );
     }

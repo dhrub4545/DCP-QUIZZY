@@ -1,4 +1,7 @@
+const crypto = require('crypto');
 const { GoogleGenAI } = require('@google/genai');
+const AiExplanation = require('../models/AiExplanation');
+const { stripWatermark } = require('../utils/watermark');
 
 const GEMINI_MODEL = 'gemini-flash-lite-latest';
 let keyIndex = 0;
@@ -85,24 +88,76 @@ const explanationCache = new Map();
 const MAX_CACHE_SIZE = 5000;
 
 function getCacheKey(questionText, correctAnswerLetter) {
-  const normQ = (questionText || '').trim().toLowerCase().slice(0, 200);
-  const normA = (correctAnswerLetter || 'A').trim().toUpperCase();
-  return `${normQ}:::${normA}`;
+  const normQ = stripWatermark(String(questionText || '')).replace(/\s+/g, ' ').trim().toLowerCase();
+  const normA = String(correctAnswerLetter || 'A').trim().toUpperCase();
+  return crypto.createHash('sha256').update(`${normQ}:::${normA}`).digest('hex');
+}
+
+function isValidCachedExplanation(text) {
+  return (
+    typeof text === 'string' &&
+    text.trim().length > 0 &&
+    !text.includes('[UPPER RIB]') &&
+    !text.includes('| <--')
+  );
 }
 
 /**
- * Generate comprehensive AI explanation for a single question (With caching)
+ * Generate or retrieve AI explanation for a single question.
+ * - Normal request (forceRefresh = false):
+ *   1. Check L1 in-memory cache, then MongoDB (AiExplanation collection).
+ *   2. If found in DB, return stored explanation immediately (no Gemini API call).
+ *   3. If missing in DB, generate via Gemini, save to MongoDB + L1 cache, and return it.
+ * - Regenerate request (forceRefresh = true):
+ *   1. Always call Gemini in real time and return the fresh response.
+ *   2. Save/overwrite the latest regenerated response in MongoDB + L1 cache.
  */
-async function generateAiExplanation({ questionText, options, correctAnswerLetter, explanation, forceRefresh = false }) {
-  const cacheKey = getCacheKey(questionText, correctAnswerLetter);
+async function generateAiExplanation({
+  questionText,
+  options,
+  correctAnswerLetter,
+  explanation,
+  forceRefresh = false,
+  questionId = null,
+  quizId = null,
+}) {
+  const normA = String(correctAnswerLetter || 'A').trim().toUpperCase();
+  const cleanQuestionText = stripWatermark(String(questionText || ''));
+  const cacheKey = getCacheKey(cleanQuestionText, normA);
 
-  if (!forceRefresh && explanationCache.has(cacheKey)) {
-    const cached = explanationCache.get(cacheKey);
-    // Invalidate any stale cache that contained crude ASCII diagrams or broken formatting
-    if (typeof cached === 'string' && !cached.includes('[UPPER RIB]') && !cached.includes('| <--')) {
-      return cached;
+  if (!forceRefresh) {
+    // 1. L1 fast in-memory cache
+    if (explanationCache.has(cacheKey)) {
+      const cached = explanationCache.get(cacheKey);
+      if (isValidCachedExplanation(cached)) {
+        return {
+          explanation: cached,
+          source: 'cache',
+          cached: true,
+        };
+      }
+      explanationCache.delete(cacheKey);
     }
-    explanationCache.delete(cacheKey);
+
+    // 2. L2 persistent MongoDB lookup
+    try {
+      const dbRecord = await AiExplanation.findOne({ cacheKey }).lean();
+      if (dbRecord && isValidCachedExplanation(dbRecord.aiExplanation)) {
+        if (explanationCache.size >= MAX_CACHE_SIZE) {
+          const firstKey = explanationCache.keys().next().value;
+          explanationCache.delete(firstKey);
+        }
+        explanationCache.set(cacheKey, dbRecord.aiExplanation);
+        return {
+          explanation: dbRecord.aiExplanation,
+          source: 'db',
+          cached: true,
+          modelUsed: dbRecord.modelUsed || GEMINI_MODEL,
+        };
+      }
+    } catch (dbReadErr) {
+      console.warn('[AI DB Lookup] Falling back to Gemini generation:', dbReadErr.message || dbReadErr);
+    }
   }
 
   const prompt = `EXPERT ACADEMIC & MEDICAL TUTOR EXPLANATION GENERATOR:
@@ -113,13 +168,13 @@ Question:
 Options:
 ${(options || []).map((opt, i) => `${['A', 'B', 'C', 'D', 'E'][i]}. ${opt}`).join('\n')}
 
-Correct Answer: Option ${correctAnswerLetter || 'A'}
+Correct Answer: Option ${normA}
 ${explanation ? `Printed Reference Explanation: "${explanation}"` : ''}
 
 INSTRUCTIONS:
 Provide an in-depth, highly educational explanation for this question formatted in clean Markdown. Include:
 1. 💡 **Core Concept & Clinical Rationale**: Clear, step-by-step breakdown of the underlying medical/academic principle.
-2. ✅ **Why Option ${correctAnswerLetter || 'A'} is Correct**: Detailed explanation of why the correct answer choice is right.
+2. ✅ **Why Option ${normA} is Correct**: Detailed explanation of why the correct answer choice is right.
 3. ❌ **Why Other Options are Incorrect**: Concise reasons why each of the distractor options is incorrect.
 4. 🧠 **Memory Mnemonic / Key Takeaway**: A quick memory trick or bullet point summary to remember this for future exams.
 
@@ -133,14 +188,45 @@ CRITICAL FORMATTING RULES:
   const result = await callGeminiWithFallback(prompt, systemInstruction);
 
   if (result && result.text) {
-    if (explanationCache.size >= MAX_CACHE_SIZE) {
+    // Always persist the latest AI response in MongoDB + L1 cache (including regenerated responses)
+    try {
+      await AiExplanation.findOneAndUpdate(
+        { cacheKey },
+        {
+          $set: {
+            questionText: String(questionText || '').trim(),
+            correctAnswerLetter: normA,
+            aiExplanation: result.text,
+            modelUsed: result.modelUsed || GEMINI_MODEL,
+            questionId: questionId ? String(questionId) : null,
+            quizId: quizId ? String(quizId) : null,
+            updatedAt: new Date(),
+          },
+          $setOnInsert: {
+            createdAt: new Date(),
+          },
+        },
+        { upsert: true, new: true }
+      );
+    } catch (dbWriteErr) {
+      console.warn('[AI DB Save] Failed to persist AI explanation:', dbWriteErr.message || dbWriteErr);
+    }
+
+    if (explanationCache.has(cacheKey)) {
+      explanationCache.delete(cacheKey);
+    } else if (explanationCache.size >= MAX_CACHE_SIZE) {
       const firstKey = explanationCache.keys().next().value;
       explanationCache.delete(firstKey);
     }
     explanationCache.set(cacheKey, result.text);
   }
 
-  return result.text;
+  return {
+    explanation: result.text,
+    source: 'ai',
+    cached: false,
+    modelUsed: result.modelUsed || GEMINI_MODEL,
+  };
 }
 
 /**

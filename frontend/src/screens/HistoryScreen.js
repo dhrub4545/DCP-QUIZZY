@@ -231,7 +231,7 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
   };
 
   const handleGenerateAiExplanation = async (q, idx) => {
-    if (aiExplanations[idx]) return;
+    if (loadingAiIdx === idx) return;
     try {
       setLoadingAiIdx(idx);
       const res = await fetchAiExplanationApi({
@@ -239,6 +239,9 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
         options: q.options,
         correctAnswerLetter: q.correctAnswerLetter || 'A',
         explanation: q.explanation,
+        forceRefresh: Boolean(aiExplanations[idx]),
+        questionId: q._id || null,
+        quizId: selectedAttempt?.quizId || null,
       });
 
       if (res && res.explanation) {
@@ -280,22 +283,22 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
     if (percent >= 80)
       return {
         title: `${percent}%`,
-        color: '#34d399',
-        bg: 'rgba(16, 185, 129, 0.2)',
-        border: 'rgba(16, 185, 129, 0.4)',
+        color: isGlass ? '#059669' : '#34d399',
+        bg: isGlass ? '#ecfdf5' : 'rgba(16, 185, 129, 0.2)',
+        border: isGlass ? '#a7f3d0' : 'rgba(16, 185, 129, 0.4)',
       };
     if (percent >= 50)
       return {
         title: `${percent}%`,
-        color: '#818cf8',
-        bg: 'rgba(99, 102, 241, 0.2)',
-        border: 'rgba(99, 102, 241, 0.4)',
+        color: isGlass ? '#4f46e5' : '#818cf8',
+        bg: isGlass ? '#eef2ff' : 'rgba(99, 102, 241, 0.2)',
+        border: isGlass ? '#c7d2fe' : 'rgba(99, 102, 241, 0.4)',
       };
     return {
       title: `${percent}%`,
-      color: '#fb7185',
-      bg: 'rgba(244, 63, 94, 0.2)',
-      border: 'rgba(244, 63, 94, 0.4)',
+      color: isGlass ? '#e11d48' : '#fb7185',
+      bg: isGlass ? '#fff1f2' : 'rgba(244, 63, 94, 0.2)',
+      border: isGlass ? '#fecdd3' : 'rgba(244, 63, 94, 0.4)',
     };
   };
 
@@ -311,7 +314,7 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
       q.explanation_pic;
 
     return (
-      <View style={styles.reviewCard}>
+      <View style={[styles.reviewCard, isGlass && styles.reviewCardGlass]}>
         <View style={styles.reviewCardHeader}>
           <View
             style={[
@@ -319,7 +322,7 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
               { backgroundColor: q.isCorrect ? '#10b981' : '#ef4444' },
             ]}
           />
-          <Text style={styles.reviewQTitle}>
+          <Text style={[styles.reviewQTitle, isGlass && { color: '#0f172a' }]}>
             Q{idx + 1}. {q.questionText}
           </Text>
         </View>
@@ -329,7 +332,7 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
           <ZoomableImageCard
             uri={questionPicUrl}
             caption={`Question ${idx + 1} Diagram`}
-            theme="dark"
+            theme={isGlass ? 'light' : 'dark'}
             style={{ marginTop: 8, marginBottom: 12 }}
           />
         ) : null}
@@ -349,20 +352,30 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
                 style={[
                   styles.reviewOptionRow,
                   isGlass && styles.reviewOptionRowGlass,
-                  isAnswer && styles.reviewOptionAnswer,
-                  isUserChoice && !isAnswer && styles.reviewOptionWrong,
+                  isAnswer && (isGlass ? styles.reviewOptionAnswerGlass : styles.reviewOptionAnswer),
+                  isUserChoice && !isAnswer && (isGlass ? styles.reviewOptionWrongGlass : styles.reviewOptionWrong),
                 ]}
               >
                 <Text
                   style={[
                     styles.optLetter,
                     isGlass && { color: '#64748b' },
-                    isAnswer && { color: '#10b981', fontWeight: '700' },
+                    isAnswer && { color: isGlass ? '#059669' : '#10b981', fontWeight: '700' },
+                    isUserChoice && !isAnswer && { color: isGlass ? '#dc2626' : '#f87171', fontWeight: '700' },
                   ]}
                 >
                   {letter}.
                 </Text>
-                <Text style={[styles.optText, isGlass && { color: '#334155' }]}>{opt}</Text>
+                <Text
+                  style={[
+                    styles.optText,
+                    isGlass && { color: '#334155' },
+                    isAnswer && isGlass && { color: '#065f46', fontWeight: '600' },
+                    isUserChoice && !isAnswer && isGlass && { color: '#991b1b', fontWeight: '600' },
+                  ]}
+                >
+                  {opt}
+                </Text>
               </View>
             );
           })}
@@ -383,10 +396,6 @@ function HistoryScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
         {aiExplanations[idx] && (
           <View style={[styles.aiExpBox, isGlass && styles.aiExpBoxGlass]}>
             <View style={[styles.aiExpHeader, isGlass && { borderBottomColor: 'rgba(168, 85, 247, 0.2)' }]}>
-              <View style={styles.aiBadge}>
-                <Sparkles size={11} color="#ffffff" />
-                <Text style={styles.aiBadgeText}>GEMINI 3.8 FLASH AI</Text>
-              </View>
               <Text style={[styles.aiExpTitle, isGlass && { color: '#7c3aed' }]}>In-Depth Explanation</Text>
             </View>
             <MarkdownRenderer content={aiExplanations[idx]} theme={isGlass ? 'light' : 'dark'} />
@@ -995,8 +1004,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   aiExpTitle: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
     color: '#c084fc',
   },
   aiBtnRow: {
@@ -1086,6 +1095,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
     borderWidth: 1,
     borderColor: '#e2e8f0',
+  },
+  reviewOptionAnswerGlass: {
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#10b981',
+  },
+  reviewOptionWrongGlass: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#ef4444',
   },
   expBoxGlass: {
     backgroundColor: '#f8fafc',

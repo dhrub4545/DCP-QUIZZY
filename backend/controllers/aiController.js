@@ -6,23 +6,31 @@ const { generateAiExplanation, chatWithAiTutor } = require('../services/aiServic
  */
 const getQuestionExplanation = async (req, res) => {
   try {
-    const { questionText, options, correctAnswerLetter, explanation, forceRefresh } = req.body;
+    const { questionText, options, correctAnswerLetter, explanation, forceRefresh, questionId, quizId } = req.body;
 
     if (!questionText) {
       return res.status(400).json({ success: false, message: 'questionText is required.' });
     }
 
-    const aiExplanation = await generateAiExplanation({
+    const aiResult = await generateAiExplanation({
       questionText,
       options,
       correctAnswerLetter,
       explanation,
       forceRefresh: Boolean(forceRefresh),
+      questionId: questionId || null,
+      quizId: quizId || null,
     });
+
+    const explanationText = typeof aiResult === 'string' ? aiResult : aiResult.explanation;
+    const source = typeof aiResult === 'object' && aiResult?.source ? aiResult.source : 'ai';
+    const cached = typeof aiResult === 'object' ? Boolean(aiResult?.cached) : false;
 
     return res.status(200).json({
       success: true,
-      explanation: aiExplanation
+      explanation: explanationText,
+      source,
+      cached,
     });
   } catch (error) {
     console.error('Error generating AI explanation:', error);

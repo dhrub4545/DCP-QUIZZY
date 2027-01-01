@@ -1,23 +1,31 @@
 const mongoose = require('mongoose');
 
 const QuestionAttemptSchema = new mongoose.Schema({
-  questionText: { type: String, required: true },
-  topic: { type: String, default: 'General' },
-  options: [{ type: String }],
-  userOptionIndex: { type: Number },
+  // Compact reference fields (used for standard platform quizzes to save ~93% MongoDB storage)
+  questionId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+  questionNumber: { type: Number, default: undefined },
+  optionOrder: { type: [Number], default: undefined },
+
+  // Minimal user attempt fields (always stored)
+  userOptionIndex: { type: Number, default: -1 },
   userLetter: { type: String, default: '-' },
   correctAnswerLetter: { type: String, default: 'A' },
   correctOptionIndex: { type: Number, default: 0 },
   isCorrect: { type: Boolean, default: false },
-  explanation: { type: String, default: '' },
-  questionImage: { type: String, default: null },
-  questionpic: { type: String, default: null },
-  image: { type: String, default: null },
-  cloudanary_link: { type: String, default: null },
-  cloudinary_link: { type: String, default: null },
-  explanationPic: { type: String, default: null },
-  explanationImage: { type: String, default: null }
-});
+
+  // Optional snapshot fields (ONLY stored for custom/deleted/unmatched quizzes & legacy attempts)
+  questionText: { type: String, default: undefined },
+  topic: { type: String, default: undefined },
+  options: { type: [String], default: undefined },
+  explanation: { type: String, default: undefined },
+  questionImage: { type: String, default: undefined },
+  questionpic: { type: String, default: undefined },
+  image: { type: String, default: undefined },
+  cloudanary_link: { type: String, default: undefined },
+  cloudinary_link: { type: String, default: undefined },
+  explanationPic: { type: String, default: undefined },
+  explanationImage: { type: String, default: undefined }
+}, { _id: false });
 
 const HistorySchema = new mongoose.Schema({
   userId: { type: String, default: 'guest', index: true },

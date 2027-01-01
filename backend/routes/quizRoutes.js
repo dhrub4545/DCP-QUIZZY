@@ -12,7 +12,8 @@ const {
   getAvailableSources,
   generateCustomQuiz,
   getQuestionsByTopic,
-  getStudyStructure
+  getStudyStructure,
+  getQuizAnswerKey
 } = require('../controllers/quizController');
 
 // Sources, Custom Quiz Generation & Topic-Wise Extraction (Must precede parametric :id routes)
@@ -24,6 +25,7 @@ router.post('/generate-custom', generateCustomQuiz);
 // Quiz CRUD routes
 router.post('/', createQuiz);
 router.get('/', getAllQuizzes);
+router.get('/:id/answer-key', getQuizAnswerKey);
 router.get('/:id', getQuizById);
 router.put('/:id', updateQuiz);
 router.delete('/:id', deleteQuiz);

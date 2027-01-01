@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
 const Quiz = require('../models/Quiz');
+const { watermarkQuestion } = require('../utils/watermark');
+const {
+  checkAndRecordFullQuizAccess,
+  checkAndRecordQuestionQuota,
+} = require('../middleware/usageGuard');
 
 /**
  * @desc    Create a new manual Quiz
@@ -46,7 +51,7 @@ const getAllQuizzes = async (req, res) => {
     // Exclude heavy questions array for high-concurrency efficiency
     const quizzes = await Quiz.find(
       {},
-      'title subject description questionCount topics isCustom creator userId createdAt updatedAt'
+      'title subject description questionCount topics folder isCustom creator userId createdAt updatedAt'
     )
       .sort({ createdAt: -1 })
       .lean();
@@ -68,6 +73,7 @@ const getAllQuizzes = async (req, res) => {
           description: q.description || '',
           questionCount: q.questionCount || 0,
           topics: Array.isArray(q.topics) ? q.topics : [],
+          folder: q.folder || null,
           isCustom: isCustomFlag,
           creator: q.creator || 'admin',
           userId: q.userId || null,
@@ -100,18 +106,57 @@ const fullQuizCache = new Map();
 const QUIZ_CACHE_TTL = 10 * 60 * 1000;
 
 /**
- * @desc    Get a single Quiz by ID (Supports fast $slice pagination & in-memory caching)
+ * @desc    Get lightweight answer key indices only (no question text/options) for fast Study Mode counters
+ * @route   GET /api/quizzes/:id/answer-key
+ */
+const getQuizAnswerKey = async (req, res) => {
+  try {
+    const quiz = await Quiz.findById(req.params.id, 'questionCount questions.correctOptionIndex questions.correctAnswerLetter').lean();
+    if (!quiz) {
+      return res.status(404).json({ success: false, message: 'Quiz not found' });
+    }
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const answerKey = (quiz.questions || []).map((q) => {
+      if (typeof q.correctOptionIndex === 'number' && q.correctOptionIndex >= 0) {
+        return q.correctOptionIndex;
+      }
+      if (q.correctAnswerLetter) {
+        const idx = letters.indexOf(String(q.correctAnswerLetter).trim().toUpperCase());
+        if (idx !== -1) return idx;
+      }
+      return 0;
+    });
+
+    return res.status(200).json({
+      success: true,
+      questionCount: quiz.questionCount || answerKey.length,
+      answerKey,
+    });
+  } catch (error) {
+    console.error('Error fetching quiz answer key:', error);
+    return res.status(500).json({ success: false, message: 'Server error fetching answer key' });
+  }
+};
+
+/**
+ * @desc    Get a single Quiz by ID (Supports fast $slice pagination, per-user quotas & invisible watermarking)
  * @route   GET /api/quizzes/:id
  */
 const getQuizById = async (req, res) => {
   try {
+    const userId = req.user?.id ? String(req.user.id) : null;
     const { offset, limit } = req.query;
     const isChunked = offset !== undefined && limit !== undefined;
 
-    // 1. Handle fast slice/chunk request for instant lazy loading
+    // 1. Handle fast slice/chunk request for instant lazy loading (hard-capped at 50 Qs/request)
     if (isChunked) {
       const skip = Math.max(0, parseInt(offset, 10) || 0);
-      const take = Math.min(Math.max(1, parseInt(limit, 10) || 30), 100);
+      const take = Math.min(Math.max(1, parseInt(limit, 10) || 30), 50);
+
+      const quota = checkAndRecordQuestionQuota(userId, take);
+      if (!quota.allowed) {
+        return res.status(429).json({ success: false, message: quota.message });
+      }
 
       const quiz = await Quiz.findById(req.params.id, {
         title: 1,
@@ -119,6 +164,7 @@ const getQuizById = async (req, res) => {
         description: 1,
         questionCount: 1,
         topics: 1,
+        folder: 1,
         isCustom: 1,
         creator: 1,
         userId: 1,
@@ -131,35 +177,53 @@ const getQuizById = async (req, res) => {
         return res.status(404).json({ success: false, message: 'Quiz not found' });
       }
 
+      const watermarkedQuestions = (quiz.questions || []).map((q) => watermarkQuestion(q, userId));
+
       return res.status(200).json({
         success: true,
-        quiz,
+        quiz: { ...quiz, questions: watermarkedQuestions },
         offset: skip,
         limit: take,
         totalQuestions: quiz.questionCount || 0
       });
     }
 
-    // 2. Standard full quiz request (served from in-memory cache if available)
+    // 2. Full quiz request (for TestConfigModal / ManageQuizModal) — gated by per-user full-quiz & question quotas
+    const fullQuota = checkAndRecordFullQuizAccess(userId);
+    if (!fullQuota.allowed) {
+      return res.status(429).json({ success: false, message: fullQuota.message });
+    }
+
+    let quiz = null;
+    let servedFromCache = false;
     const cached = fullQuizCache.get(req.params.id);
     if (cached && Date.now() - cached.timestamp < QUIZ_CACHE_TTL) {
-      return res.status(200).json({
-        success: true,
-        quiz: cached.quiz,
-        cached: true
-      });
+      quiz = cached.quiz;
+      servedFromCache = true;
+    } else {
+      quiz = await Quiz.findById(req.params.id).lean();
+      if (!quiz) {
+        return res.status(404).json({ success: false, message: 'Quiz not found' });
+      }
+      fullQuizCache.set(req.params.id, { quiz, timestamp: Date.now() });
     }
 
-    const quiz = await Quiz.findById(req.params.id).lean();
-    if (!quiz) {
-      return res.status(404).json({ success: false, message: 'Quiz not found' });
+    const qCount = Array.isArray(quiz.questions) ? quiz.questions.length : 0;
+    const qQuota = checkAndRecordQuestionQuota(userId, qCount);
+    if (!qQuota.allowed) {
+      return res.status(429).json({ success: false, message: qQuota.message });
     }
 
-    fullQuizCache.set(req.params.id, { quiz, timestamp: Date.now() });
+    // Apply per-user invisible watermark on a shallow copy so fullQuizCache is never mutated
+    const watermarkedQuiz = {
+      ...quiz,
+      questions: (quiz.questions || []).map((q) => watermarkQuestion(q, userId)),
+    };
 
     return res.status(200).json({
       success: true,
-      quiz
+      quiz: watermarkedQuiz,
+      cached: servedFromCache,
     });
   } catch (error) {
     console.error('Error fetching quiz by ID:', error);
@@ -168,15 +232,19 @@ const getQuizById = async (req, res) => {
 };
 
 /**
- * @desc    Get all questions for a specific topic across all quizzes in a single fast request
+ * @desc    Get questions for a specific topic (Paginated, quota-guarded & watermarked)
  * @route   GET /api/quizzes/topic/:topicName
  */
 const getQuestionsByTopic = async (req, res) => {
   try {
+    const userId = req.user?.id ? String(req.user.id) : null;
     const { topicName } = req.params;
     if (!topicName || !topicName.trim()) {
       return res.status(400).json({ success: false, message: 'Topic name is required.' });
     }
+
+    const skip = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const take = Math.min(Math.max(1, parseInt(req.query.limit, 10) || 120), 250);
 
     const cleanTopic = topicName.trim();
     const topicSubRegex = new RegExp(cleanTopic.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -226,11 +294,24 @@ const getQuestionsByTopic = async (req, res) => {
       }
     }
 
+    const total = topicQuestions.length;
+    const paged = topicQuestions.slice(skip, skip + take);
+
+    const quota = checkAndRecordQuestionQuota(userId, paged.length);
+    if (!quota.allowed) {
+      return res.status(429).json({ success: false, message: quota.message });
+    }
+
+    const watermarked = paged.map((q) => watermarkQuestion(q, userId));
+
     return res.status(200).json({
       success: true,
       topic: cleanTopic,
-      count: topicQuestions.length,
-      questions: topicQuestions
+      count: watermarked.length,
+      total,
+      offset: skip,
+      limit: take,
+      questions: watermarked
     });
   } catch (error) {
     console.error('Error fetching questions by topic:', error);
@@ -682,6 +763,7 @@ const getStudyStructure = async (req, res) => {
     // Separate quizzes into dynamic folder buckets
     const nmcleFiles = [];
     const paradiseFiles = [];
+    const necFiles = [];
     const medicalFiles = [];
     const customFiles = [];
     const dynamicFoldersMap = {}; // for any arbitrary custom folders in DB
@@ -761,6 +843,9 @@ const getStudyStructure = async (req, res) => {
         if (fKeyLower.includes('paradise')) {
           fileItem.folderType = 'paradise';
           paradiseFiles.push(fileItem);
+        } else if (fKeyLower === 'nec' || fKeyLower.includes('nec')) {
+          fileItem.folderType = 'nec';
+          necFiles.push(fileItem);
         } else if (fKeyLower === 'nmcle' || fKeyLower.includes('nmcle')) {
           fileItem.folderType = 'nmcle';
           nmcleFiles.push(fileItem);
@@ -778,6 +863,9 @@ const getStudyStructure = async (req, res) => {
       } else if (subjectLower.includes('paradise') || titleLower.includes('paradise')) {
         fileItem.folderType = 'paradise';
         paradiseFiles.push(fileItem);
+      } else if (subjectLower.includes('nec') || titleLower.includes('nec')) {
+        fileItem.folderType = 'nec';
+        necFiles.push(fileItem);
       } else if (subjectLower.includes('nmcle') || titleLower.includes('nmcle')) {
         fileItem.folderType = 'nmcle';
         nmcleFiles.push(fileItem);
@@ -809,6 +897,7 @@ const getStudyStructure = async (req, res) => {
 
     const totalNmcleQuestions = nmcleFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
     const totalParadiseQuestions = paradiseFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
+    const totalNecQuestions = necFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
     const totalMedicalQuestions = medicalFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
     const totalCustomQuestions = customFiles.reduce((sum, f) => sum + (f.questionCount || 0), 0);
 
@@ -843,19 +932,35 @@ const getStudyStructure = async (req, res) => {
         themeBg: 'rgba(236, 72, 153, 0.15)',
         files: paradiseFiles,
       },
-      {
-        id: 'medicalsets',
-        name: 'Medical Sets',
-        badge: `${medicalFiles.length} Books`,
-        description: medicalDesc,
-        count: medicalFiles.length,
-        totalQuestions: totalMedicalQuestions,
-        folderType: 'book',
-        themeColor: '#38bdf8',
-        themeBg: 'rgba(2, 132, 199, 0.15)',
-        files: medicalFiles,
-      }
     ];
+
+    if (necFiles.length > 0) {
+      folders.push({
+        id: 'nec',
+        name: 'NEC Sets',
+        badge: `${necFiles.length} Sets`,
+        description: `${necFiles.length} Nepal Engineering Council License Exam Sets (${totalNecQuestions > 0 ? totalNecQuestions.toLocaleString() : '300'} MCQs)`,
+        count: necFiles.length,
+        totalQuestions: totalNecQuestions,
+        folderType: 'nec',
+        themeColor: '#10b981',
+        themeBg: 'rgba(16, 185, 129, 0.15)',
+        files: necFiles,
+      });
+    }
+
+    folders.push({
+      id: 'medicalsets',
+      name: 'Medical Sets',
+      badge: `${medicalFiles.length} Books`,
+      description: medicalDesc,
+      count: medicalFiles.length,
+      totalQuestions: totalMedicalQuestions,
+      folderType: 'book',
+      themeColor: '#38bdf8',
+      themeBg: 'rgba(2, 132, 199, 0.15)',
+      files: medicalFiles,
+    });
 
     // Add any dynamic folders specified in DB (e.g. Science, Pharmacology, etc.)
     Object.keys(dynamicFoldersMap).forEach((fName, idx) => {
@@ -936,6 +1041,7 @@ module.exports = {
   getAvailableSources,
   generateCustomQuiz,
   getQuestionsByTopic,
-  getStudyStructure
+  getStudyStructure,
+  getQuizAnswerKey
 };
 

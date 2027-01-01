@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as ScreenCapture from 'expo-screen-capture';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import UpdateModal from './src/components/UpdateModal';
 import { checkForAppUpdate } from './src/services/otaUpdateService';
@@ -133,11 +134,29 @@ function OtaUpdateController() {
   );
 }
 
+function ScreenCaptureGuard() {
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let active = true;
+    ScreenCapture.preventScreenCaptureAsync('quizzy-content-protection').catch((err) => {
+      if (active) {
+        console.warn('Screen capture protection unavailable:', err?.message);
+      }
+    });
+    return () => {
+      active = false;
+      ScreenCapture.allowScreenCaptureAsync('quizzy-content-protection').catch(() => {});
+    };
+  }, []);
+  return null;
+}
+
 export default function App() {
   return (
     <GlobalErrorBoundary>
       <SafeAreaProvider>
         <ThemeProvider>
+          <ScreenCaptureGuard />
           <AppNavigator />
           <OtaUpdateController />
         </ThemeProvider>

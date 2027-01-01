@@ -184,20 +184,29 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
     return false;
   }, []);
 
+  const isNecQuiz = useCallback((q) => {
+    const f = (q.folder || '').toLowerCase();
+    const t = (q.title || '').toUpperCase();
+    const s = (q.subject || '').toUpperCase();
+    return f.includes('nec') || t.includes('NEC') || s.includes('NEC');
+  }, []);
+
   const isBookQuiz = useCallback((q) => {
-    return !isNmcleQuiz(q) && !isCustomQuiz(q);
-  }, [isNmcleQuiz, isCustomQuiz]);
+    return !isNmcleQuiz(q) && !isNecQuiz(q) && !isCustomQuiz(q);
+  }, [isNmcleQuiz, isNecQuiz, isCustomQuiz]);
 
   const nmcleQuizzes = useMemo(() => quizzes.filter(isNmcleQuiz), [quizzes, isNmcleQuiz]);
+  const necQuizzes = useMemo(() => quizzes.filter(isNecQuiz), [quizzes, isNecQuiz]);
   const bookQuizzes = useMemo(() => quizzes.filter(isBookQuiz), [quizzes, isBookQuiz]);
   const customQuizzes = useMemo(() => quizzes.filter(isCustomQuiz), [quizzes, isCustomQuiz]);
 
   const currentCategoryQuizzes = useMemo(() => {
     if (quizCategory === 'nmcle') return nmcleQuizzes;
+    if (quizCategory === 'nec') return necQuizzes;
     if (quizCategory === 'book') return bookQuizzes;
     if (quizCategory === 'custom') return customQuizzes;
     return quizzes;
-  }, [quizCategory, nmcleQuizzes, bookQuizzes, customQuizzes, quizzes]);
+  }, [quizCategory, nmcleQuizzes, necQuizzes, bookQuizzes, customQuizzes, quizzes]);
 
   // Filter quizzes by search query (Memoized)
   const filteredQuizzes = useMemo(() => {
@@ -313,6 +322,32 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
               NMCLE Sets ({nmcleQuizzes.length})
             </Text>
           </TouchableOpacity>
+
+          {necQuizzes.length > 0 && (
+            <TouchableOpacity
+              style={[
+                styles.sectionBtn,
+                isGlass && styles.sectionBtnGlass,
+                quizCategory === 'nec' && styles.sectionBtnActiveNec,
+              ]}
+              onPress={() => setQuizCategory('nec')}
+              activeOpacity={0.8}
+            >
+              <Layers
+                size={13}
+                color={quizCategory === 'nec' ? '#ffffff' : (isGlass ? '#059669' : '#10b981')}
+              />
+              <Text
+                style={[
+                  styles.sectionBtnText,
+                  isGlass && { color: '#64748b' },
+                  quizCategory === 'nec' && styles.sectionBtnTextActive,
+                ]}
+              >
+                NEC Sets ({necQuizzes.length})
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={[
@@ -666,6 +701,10 @@ const styles = StyleSheet.create({
   sectionBtnActiveNmcle: {
     backgroundColor: '#4f46e5',
     borderColor: '#818cf8',
+  },
+  sectionBtnActiveNec: {
+    backgroundColor: '#059669',
+    borderColor: '#34d399',
   },
   sectionBtnActiveBook: {
     backgroundColor: '#0284c7',

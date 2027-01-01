@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mail, Lock, User, ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react-native';
 import { loginApi, registerApi } from '../services/api';
+import { setCachedUserProfile } from '../services/appStateCache';
 
 const { width } = Dimensions.get('window');
 
@@ -70,6 +71,7 @@ export default function LoginScreen({ navigation }) {
           password: password.trim(),
         });
         if (res && res.success) {
+          if (res.user) setCachedUserProfile(res.user);
           Alert.alert('Welcome to QUIZZY! 🎉', 'Your account has been created successfully!');
           navigation.replace('Home');
         }
@@ -79,6 +81,7 @@ export default function LoginScreen({ navigation }) {
           password: password.trim(),
         });
         if (res && res.success) {
+          if (res.user) setCachedUserProfile(res.user);
           navigation.replace('Home');
         }
       }

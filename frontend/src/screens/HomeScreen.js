@@ -234,7 +234,6 @@ function HomeScreen({ navigation, route, onTabPress, isActiveTab, onReady, hideB
           <View style={styles.brandTitleRow}>
             <Text style={[styles.brandTitle, isGlass && styles.textDarkGlow]}>QUIZZY</Text>
             <View style={[styles.proTag, isGlass && styles.proTagGlass]}>
-              <Sparkles size={10} color={isGlass ? '#4f46e5' : '#a855f7'} />
               <Text style={[styles.proTagText, isGlass && styles.proTagTextGlass]}>AI Powered</Text>
             </View>
           </View>
