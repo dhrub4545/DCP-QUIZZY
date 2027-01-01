@@ -9,6 +9,10 @@ const UserSchema = new mongoose.Schema({
   activeDeviceId: { type: String, default: null },
   activeLastSeenAt: { type: Date, default: null },
   activeSessionExpiresAt: { type: Date, default: null },
+  // Subscription state (100% backend-enforced; activated via promo code only)
+  subscriptionPlan: { type: String, enum: ['none', '3m', '6m'], default: 'none' },
+  subscriptionStartedAt: { type: Date, default: null },
+  subscriptionExpiresAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }
 });
 

@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { generateToken } = require('../utils/jwt');
 const authMiddleware = require('../middleware/authMiddleware');
+const { getSubscriptionState } = require('../utils/subscription');
 
 const SESSION_IDLE_TIMEOUT_MS = authMiddleware.SESSION_IDLE_TIMEOUT_MS || 30 * 60 * 1000;
 
@@ -77,7 +78,8 @@ exports.register = async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        subscription: getSubscriptionState(user),
       }
     });
   } catch (error) {
@@ -177,7 +179,8 @@ exports.login = async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        subscription: getSubscriptionState(lockedUser),
       }
     });
   } catch (error) {
@@ -227,6 +230,7 @@ exports.checkSession = async (req, res) => {
       id: req.user.id,
       name: req.user.name,
       email: req.user.email,
+      subscription: req.subscription || getSubscriptionState(null),
     },
   });
 };

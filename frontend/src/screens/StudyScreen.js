@@ -38,9 +38,11 @@ import {
   BookmarkCheck,
   Shield,
   RotateCcw,
+  Lock,
 } from 'lucide-react-native';
 import { fetchQuizzes, fetchQuizById, fetchQuizChunkApi, fetchQuizAnswerKeyApi, fetchAiExplanationApi, fetchQuestionsByTopicApi, fetchStudyStructureApi, fetchCollectionsApi, fetchCollectionByIdApi } from '../services/api';
 import SaveToCollectionModal from '../components/SaveToCollectionModal';
+import SubscriptionModal from '../components/SubscriptionModal';
 import { saveStudyProgress, getStudyProgress, getAllStudyProgress, getPreservedStudyStructure, savePreservedStudyStructure } from '../services/storage';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import ZoomableImageCard from '../components/ZoomableImageCard';
@@ -677,6 +679,16 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
   const [activeQuestionForCollection, setActiveQuestionForCollection] = useState(null);
   const [activeQuestionLabel, setActiveQuestionLabel] = useState('');
 
+  // Subscription State (enforced by backend; UI displays LOCKED badges when inactive)
+  const [subscription, setSubscription] = useState(initialStructure?.subscription || null);
+  const [subModalVisible, setSubModalVisible] = useState(false);
+  const [subReason, setSubReason] = useState('');
+
+  const openLockedModal = useCallback((msg) => {
+    setSubReason(msg || 'Activate a 3-month or 6-month subscription using a promo code to unlock all study materials.');
+    setSubModalVisible(true);
+  }, []);
+
   const loadCollections = useCallback(async (showSpinner = false) => {
     try {
       if (showSpinner) setCollectionsLoading(true);
@@ -803,6 +815,9 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
       }
 
       if (structureData && Array.isArray(structureData.folders) && structureData.folders.length > 0) {
+        if (structureData.subscription) {
+          setSubscription(structureData.subscription);
+        }
         const currentHash = foldersHashRef.current;
         // Check if DB updated: if hash differs, not yet cached, or current folders empty
         if (!currentHash || structureData.hash !== currentHash || folders.length === 0) {
@@ -1065,6 +1080,10 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
 
   // Open Book with instant windowed lazy loading directly from the marked question position
   const handleOpenBook = async (quizSummary) => {
+    if (quizSummary?.isLocked) {
+      openLockedModal(`"${quizSummary.title}" is locked. Enter a promo code to unlock all quizzes & books.`);
+      return;
+    }
     const targetQuizId = quizSummary?._id || quizSummary?.id;
     if (!targetQuizId) return;
 
@@ -1173,6 +1192,10 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
 
   // Open Topic with direct initial window from marked position
   const handleOpenTopic = async (topicCard) => {
+    if (topicCard?.isLocked || (subscription && !subscription.isActive)) {
+      openLockedModal('Topic Modules are locked. Enter a 3-month or 6-month promo code to unlock.');
+      return;
+    }
     const topicName = topicCard.title;
     const targetClean = topicName.trim().toLowerCase();
     const topicId = topicCard.id || topicCard._id;
@@ -2203,6 +2226,25 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
               />
             }
           >
+            {subscription && !subscription.isActive && (
+              <TouchableOpacity
+                style={styles.subBanner}
+                activeOpacity={0.85}
+                onPress={() => openLockedModal('Only 1 free quiz is unlocked. Enter a 3-month or 6-month promo code to unlock everything.')}
+              >
+                <Lock size={15} color="#d97706" />
+                <View style={{ flex: 1, marginLeft: 8 }}>
+                  <Text style={[styles.subBannerTitle, isGlass && { color: '#92400e' }]}>
+                    Free Plan • 1 Quiz Unlocked
+                  </Text>
+                  <Text style={[styles.subBannerSub, isGlass && { color: '#b45309' }]}>
+                    Tap to activate 3 or 6 months with a promo code
+                  </Text>
+                </View>
+                <ChevronRight size={16} color="#d97706" />
+              </TouchableOpacity>
+            )}
+
             {folders.map((folder) => {
             const folderColor = folder.themeColor || '#818cf8';
             const folderBg = folder.themeBg || 'rgba(99, 102, 241, 0.15)';
@@ -2250,16 +2292,30 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
                   isGlass && glassStyle,
                 ]}
                 activeOpacity={0.85}
-                onPress={() => setSelectedFolder(folder.id)}
+                onPress={() => {
+                  if (folder.isLocked) {
+                    openLockedModal(`${folder.name} require an active 3-month or 6-month subscription.`);
+                    return;
+                  }
+                  setSelectedFolder(folder.id);
+                }}
               >
                 <View style={styles.folderCardHeader}>
                   <Text style={[styles.folderCardTitle, isGlass && { color: '#0f172a' }]}>
                     {folder.name}
                   </Text>
-                  <View style={[styles.folderBadge, { backgroundColor: folderBg }]}>
-                    <Text style={[styles.folderBadgeText, { color: folderColor }]}>
-                      {folder.badge || `${folder.count} Items`}
-                    </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    {folder.isLocked ? (
+                      <View style={styles.lockedBadge}>
+                        <Lock size={10} color="#d97706" />
+                        <Text style={styles.lockedBadgeText}>LOCKED</Text>
+                      </View>
+                    ) : null}
+                    <View style={[styles.folderBadge, { backgroundColor: folderBg }]}>
+                      <Text style={[styles.folderBadgeText, { color: folderColor }]}>
+                        {folder.badge || `${folder.count} Items`}
+                      </Text>
+                    </View>
                   </View>
                 </View>
                 <Text style={[styles.folderCardDesc, isGlass && { color: '#64748b' }]}>
@@ -2419,13 +2475,24 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
                   <Text style={[styles.cardTitle, isGlass && { color: '#0f172a' }]} numberOfLines={1}>
                     {item.title}
                   </Text>
-                  <View style={styles.countBadge}>
-                    <Text style={styles.countBadgeText}>
-                      {isTopicItem
-                        ? `${item.bookCount} Source ${item.bookCount === 1 ? 'Book' : 'Books'}`
-                        : `${item.questionCount} MCQs`}
-                    </Text>
-                  </View>
+                  {item.isLocked ? (
+                    <View style={styles.lockedBadge}>
+                      <Lock size={10} color="#d97706" />
+                      <Text style={styles.lockedBadgeText}>LOCKED</Text>
+                    </View>
+                  ) : item.isFree && subscription && !subscription.isActive ? (
+                    <View style={styles.freeBadge}>
+                      <Text style={styles.freeBadgeText}>FREE</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.countBadge}>
+                      <Text style={styles.countBadgeText}>
+                        {isTopicItem
+                          ? `${item.bookCount} Source ${item.bookCount === 1 ? 'Book' : 'Books'}`
+                          : `${item.questionCount} MCQs`}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 {item.subject ? (
@@ -2501,6 +2568,19 @@ function StudyScreen({ navigation, route, onTabPress, isActiveTab, onReady, hide
         loading={collectionsLoading}
         onClose={() => setCollectionModalVisible(false)}
         onCollectionsChange={(updated) => setCollections(updated)}
+      />
+
+      {/* Subscription Promo Code Modal */}
+      <SubscriptionModal
+        visible={subModalVisible}
+        subscription={subscription}
+        reasonMessage={subReason}
+        onClose={() => setSubModalVisible(false)}
+        onSubscriptionUpdated={(nextSub) => {
+          setSubscription(nextSub);
+          setFoldersHash(null);
+          loadDirectoryData(true);
+        }}
       />
     </SafeAreaView>
   );
@@ -3134,6 +3214,56 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  subBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.42)',
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    marginBottom: 12,
+  },
+  subBannerTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#fbbf24',
+  },
+  subBannerSub: {
+    fontSize: 11,
+    color: '#fcd34d',
+    marginTop: 1,
+  },
+  lockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.45)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  lockedBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#d97706',
+  },
+  freeBadge: {
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.45)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  freeBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#059669',
   },
   pdfQBody: {
     paddingHorizontal: 10,

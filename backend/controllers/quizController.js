@@ -2,6 +2,11 @@ const mongoose = require('mongoose');
 const Quiz = require('../models/Quiz');
 const { watermarkQuestion } = require('../utils/watermark');
 const {
+  getFreeQuizId,
+  isQuizUnlocked,
+  sendSubscriptionRequired,
+} = require('../utils/subscription');
+const {
   checkAndRecordFullQuizAccess,
   checkAndRecordQuestionQuota,
 } = require('../middleware/usageGuard');
@@ -47,11 +52,13 @@ const createQuiz = async (req, res) => {
 const getAllQuizzes = async (req, res) => {
   try {
     const currentUserId = req.user?.id || req.user?._id || req.query.userId || 'guest';
+    const subState = req.subscription || { isActive: false, plan: 'none' };
+    const freeQuizId = await getFreeQuizId();
 
     // Exclude heavy questions array for high-concurrency efficiency
     const quizzes = await Quiz.find(
       {},
-      'title subject description questionCount topics folder isCustom creator userId createdAt updatedAt'
+      'title subject description questionCount topics folder isCustom isFree creator userId createdAt updatedAt'
     )
       .sort({ createdAt: -1 })
       .lean();
@@ -65,6 +72,8 @@ const getAllQuizzes = async (req, res) => {
           titleLower.includes('custom') ||
           titleLower.includes('combined')
         );
+        const isFree = Boolean(freeQuizId && String(q._id) === String(freeQuizId));
+        const isLocked = !isQuizUnlocked(q._id, subState, freeQuizId);
 
         return {
           _id: q._id,
@@ -75,6 +84,8 @@ const getAllQuizzes = async (req, res) => {
           topics: Array.isArray(q.topics) ? q.topics : [],
           folder: q.folder || null,
           isCustom: isCustomFlag,
+          isFree,
+          isLocked,
           creator: q.creator || 'admin',
           userId: q.userId || null,
           createdAt: q.createdAt,
@@ -93,6 +104,8 @@ const getAllQuizzes = async (req, res) => {
     return res.status(200).json({
       success: true,
       count: formattedQuizzes.length,
+      subscription: subState,
+      freeQuizId,
       quizzes: formattedQuizzes
     });
   } catch (error) {
@@ -111,6 +124,11 @@ const QUIZ_CACHE_TTL = 10 * 60 * 1000;
  */
 const getQuizAnswerKey = async (req, res) => {
   try {
+    const freeQuizId = await getFreeQuizId();
+    if (!isQuizUnlocked(req.params.id, req.subscription, freeQuizId)) {
+      return sendSubscriptionRequired(res);
+    }
+
     const quiz = await Quiz.findById(req.params.id, 'questionCount questions.correctOptionIndex questions.correctAnswerLetter').lean();
     if (!quiz) {
       return res.status(404).json({ success: false, message: 'Quiz not found' });
@@ -144,6 +162,11 @@ const getQuizAnswerKey = async (req, res) => {
  */
 const getQuizById = async (req, res) => {
   try {
+    const freeQuizId = await getFreeQuizId();
+    if (!isQuizUnlocked(req.params.id, req.subscription, freeQuizId)) {
+      return sendSubscriptionRequired(res);
+    }
+
     const userId = req.user?.id ? String(req.user.id) : null;
     const { offset, limit } = req.query;
     const isChunked = offset !== undefined && limit !== undefined;
@@ -237,6 +260,13 @@ const getQuizById = async (req, res) => {
  */
 const getQuestionsByTopic = async (req, res) => {
   try {
+    if (!req.subscription?.isActive) {
+      return sendSubscriptionRequired(
+        res,
+        'Topic Modules require an active 3-month or 6-month subscription. Enter a promo code to unlock all topics.'
+      );
+    }
+
     const userId = req.user?.id ? String(req.user.id) : null;
     const { topicName } = req.params;
     if (!topicName || !topicName.trim()) {
@@ -574,6 +604,8 @@ const deleteQuestionFromQuiz = async (req, res) => {
  */
 const getAvailableSources = async (req, res) => {
   try {
+    const subState = req.subscription || { isActive: false, plan: 'none' };
+    const freeQuizId = await getFreeQuizId();
     const quizzes = await Quiz.find(
       {},
       'title subject description questionCount topics createdAt'
@@ -587,7 +619,9 @@ const getAvailableSources = async (req, res) => {
       subject: q.subject || 'General',
       description: q.description || '',
       questionCount: q.questionCount || 0,
-      topics: Array.isArray(q.topics) ? q.topics : []
+      topics: Array.isArray(q.topics) ? q.topics : [],
+      isFree: Boolean(freeQuizId && String(q._id) === String(freeQuizId)),
+      isLocked: !isQuizUnlocked(q._id, subState, freeQuizId),
     }));
 
     return res.status(200).json({
@@ -606,6 +640,13 @@ const getAvailableSources = async (req, res) => {
  */
 const generateCustomQuiz = async (req, res) => {
   try {
+    if (!req.subscription?.isActive) {
+      return sendSubscriptionRequired(
+        res,
+        'Custom multi-source test builder requires an active 3-month or 6-month subscription.'
+      );
+    }
+
     const activeUserId = req.user?.id || req.user?._id || req.body.userId || 'guest';
     const { title, subject, description, sources, saveAsQuiz, randomizeDistribution, targetTotalQuestions, destinationCategory } = req.body;
 
@@ -754,6 +795,8 @@ const crypto = require('crypto');
 const getStudyStructure = async (req, res) => {
   try {
     const currentUserId = req.user?.id || req.user?._id || req.query.userId || 'guest';
+    const subState = req.subscription || { isActive: false, plan: 'none' };
+    const freeQuizId = await getFreeQuizId();
 
     // Fetch lightweight quiz metadata (excluding heavy questions array)
     const quizzes = await Quiz.find(
@@ -836,6 +879,8 @@ const getStudyStructure = async (req, res) => {
         questionCount: q.questionCount || 0,
         folder: q.folder || null,
         isCustom: isCustomFlag,
+        isFree: Boolean(freeQuizId && String(q._id) === String(freeQuizId)),
+        isLocked: !isQuizUnlocked(q._id, subState, freeQuizId),
         updatedAt: q.updatedAt || q.createdAt,
       };
 
@@ -995,9 +1040,10 @@ const getStudyStructure = async (req, res) => {
       count: topicFiles.length,
       totalQuestions: 0,
       folderType: 'topic',
+      isLocked: !subState.isActive,
       themeColor: '#34d399',
       themeBg: 'rgba(5, 150, 105, 0.15)',
-      files: topicFiles,
+      files: topicFiles.map((t) => ({ ...t, isLocked: !subState.isActive })),
     });
 
     // Add Custom Sets folder if user has any custom quizzes
@@ -1016,14 +1062,18 @@ const getStudyStructure = async (req, res) => {
       });
     }
 
-    // Compute deterministic change-detection hash
-    const hashData = folders.map(f => `${f.id}:${f.count}:${f.totalQuestions}:${f.files.length}`).join('|') + `:${latestTimestamp}`;
+    // Compute deterministic change-detection hash (includes subscription state so lock flags stay fresh)
+    const hashData =
+      folders.map(f => `${f.id}:${f.count}:${f.totalQuestions}:${f.files.length}:${f.isLocked ? 1 : 0}`).join('|') +
+      `:${latestTimestamp}:sub=${subState.isActive ? subState.plan : 'none'}`;
     const hash = crypto.createHash('md5').update(hashData).digest('hex');
 
     return res.status(200).json({
       success: true,
       hash,
       lastUpdated: latestTimestamp,
+      subscription: subState,
+      freeQuizId,
       folders,
     });
   } catch (error) {

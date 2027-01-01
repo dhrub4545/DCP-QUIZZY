@@ -271,4 +271,15 @@ export const fetchCollectionByIdApi = async (collectionId) => {
   return response.data;
 };
 
+// Subscription & Promo Code APIs (100% backend-enforced; promo code activation only)
+export const fetchSubscriptionStatusApi = async () => {
+  const response = await api.get('/subscription/status');
+  return response.data;
+};
+
+export const redeemPromoCodeApi = async (code) => {
+  const response = await api.post('/subscription/redeem', { code });
+  return response.data;
+};
+
 export default api;

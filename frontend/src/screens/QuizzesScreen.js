@@ -29,12 +29,14 @@ import {
   SlidersHorizontal,
   Shield,
   UserCheck,
+  Lock,
 } from 'lucide-react-native';
 import { fetchQuizzes, deleteQuiz } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import ManageQuizModal from '../components/ManageQuizModal';
 import TestConfigModal from '../components/TestConfigModal';
 import CustomQuizBuilderModal from '../components/CustomQuizBuilderModal';
+import SubscriptionModal from '../components/SubscriptionModal';
 import BottomTabBar from '../components/BottomTabBar';
 import PageLoadingAnimation from '../components/PageLoadingAnimation';
 import { getCachedQuizzes, setCachedQuizzes } from '../services/appStateCache';
@@ -61,6 +63,16 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
 
   const [customBuilderVisible, setCustomBuilderVisible] = useState(false);
 
+  // Subscription State (enforced by backend; UI displays LOCKED badges when inactive)
+  const [subscription, setSubscription] = useState(null);
+  const [subModalVisible, setSubModalVisible] = useState(false);
+  const [subReason, setSubReason] = useState('');
+
+  const openLockedModal = (msg) => {
+    setSubReason(msg || 'Activate a 3-month or 6-month subscription using a promo code to unlock all quizzes.');
+    setSubModalVisible(true);
+  };
+
   const loadQuizzes = async (showSpinner = false) => {
     try {
       if (showSpinner && !getCachedQuizzes()) {
@@ -70,6 +82,7 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
       if (data && data.quizzes) {
         setCachedQuizzes(data.quizzes);
         setQuizzes(data.quizzes);
+        if (data.subscription) setSubscription(data.subscription);
       } else {
         setQuizzes([]);
       }
@@ -153,11 +166,19 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
   };
 
   const handleOpenManageQuestions = (quizItem) => {
+    if (quizItem?.isLocked) {
+      openLockedModal(`"${quizItem.title}" is locked. Enter a promo code to unlock all quizzes.`);
+      return;
+    }
     setActiveQuizForManage(quizItem);
     setManageModalVisible(true);
   };
 
   const handleOpenStartTest = (quizItem) => {
+    if (quizItem?.isLocked) {
+      openLockedModal(`"${quizItem.title}" is locked. Enter a promo code to unlock all quizzes.`);
+      return;
+    }
     const totalQ = quizItem.questions?.length || quizItem.questionCount || 0;
     if (totalQ === 0) {
       Alert.alert(
@@ -260,7 +281,13 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
 
         <TouchableOpacity
           style={[styles.buildCustomHeaderBtn, isGlass && styles.buildCustomHeaderBtnGlass]}
-          onPress={() => setCustomBuilderVisible(true)}
+          onPress={() => {
+            if (subscription && !subscription.isActive) {
+              openLockedModal('Custom quiz builder requires an active 3-month or 6-month subscription.');
+              return;
+            }
+            setCustomBuilderVisible(true);
+          }}
           activeOpacity={0.8}
         >
           <Plus size={14} color="#FFFFFF" style={{ marginRight: 3 }} />
@@ -533,6 +560,42 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
                     <View style={[styles.subjectBadge, isGlass && { backgroundColor: 'rgba(241, 245, 249, 0.9)' }]}>
                       <Text style={[styles.subjectBadgeText, isGlass && { color: '#475569' }]}>{item.subject || 'General'}</Text>
                     </View>
+
+                    {item.isLocked ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 3,
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(245, 158, 11, 0.45)',
+                        }}
+                      >
+                        <Lock size={10} color={isGlass ? '#b45309' : '#fbbf24'} />
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: isGlass ? '#b45309' : '#fbbf24' }}>
+                          LOCKED
+                        </Text>
+                      </View>
+                    ) : item.isFree && subscription && !subscription.isActive ? (
+                      <View
+                        style={{
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(16, 185, 129, 0.45)',
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#059669' }}>
+                          FREE
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <Text style={[styles.dateText, isGlass && { color: '#94a3b8' }]}>
@@ -567,11 +630,19 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.testBtn, qCount === 0 && styles.disabledTestBtn]}
+                    style={[
+                      styles.testBtn,
+                      qCount === 0 && !item.isLocked && styles.disabledTestBtn,
+                      item.isLocked && { backgroundColor: isGlass ? '#d97706' : '#b45309' },
+                    ]}
                     onPress={() => handleOpenStartTest(item)}
                   >
-                    <Play size={14} color="#ffffff" />
-                    <Text style={styles.testBtnText}>Start Test</Text>
+                    {item.isLocked ? (
+                      <Lock size={14} color="#ffffff" />
+                    ) : (
+                      <Play size={14} color="#ffffff" />
+                    )}
+                    <Text style={styles.testBtnText}>{item.isLocked ? 'Locked' : 'Start Test'}</Text>
                   </TouchableOpacity>
 
                   {isCustomItem ? (
@@ -627,6 +698,18 @@ function QuizzesScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
           setCustomBuilderVisible(false);
           setQuizCategory(targetCategory || 'custom');
           loadQuizzes();
+        }}
+      />
+
+      {/* Subscription Promo Code Modal */}
+      <SubscriptionModal
+        visible={subModalVisible}
+        subscription={subscription}
+        reasonMessage={subReason}
+        onClose={() => setSubModalVisible(false)}
+        onSubscriptionUpdated={(nextSub) => {
+          setSubscription(nextSub);
+          loadQuizzes(true);
         }}
       />
     </SafeAreaView>

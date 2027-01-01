@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const { verifyToken } = require('../utils/jwt');
+const { getSubscriptionState } = require('../utils/subscription');
 
 // Rolling idle timeout (matches authController.js; default 30 min)
 const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || 30 * 60 * 1000;
@@ -77,14 +78,16 @@ async function authMiddleware(req, res, next) {
     let activeSid = null;
     let expiresAtMs = 0;
     let lastDbWriteMs = 0;
+    let subscription = null;
 
     if (cached && now - cached.cachedAt < SESSION_CACHE_TTL_MS && cached.sid === decoded.sid && cached.expiresAtMs > now) {
       activeSid = cached.sid;
       expiresAtMs = cached.expiresAtMs;
       lastDbWriteMs = cached.lastDbWriteMs;
+      subscription = getSubscriptionState(cached.subFields);
     } else {
       const user = await User.findById(userId)
-        .select('activeSessionId activeSessionExpiresAt activeLastSeenAt')
+        .select('activeSessionId activeSessionExpiresAt activeLastSeenAt subscriptionPlan subscriptionStartedAt subscriptionExpiresAt')
         .lean();
 
       if (!user || !user.activeSessionId || user.activeSessionId !== decoded.sid) {
@@ -108,12 +111,19 @@ async function authMiddleware(req, res, next) {
 
       activeSid = user.activeSessionId;
       lastDbWriteMs = user.activeLastSeenAt ? new Date(user.activeLastSeenAt).getTime() : 0;
+      const subFields = {
+        subscriptionPlan: user.subscriptionPlan || 'none',
+        subscriptionStartedAt: user.subscriptionStartedAt || null,
+        subscriptionExpiresAt: user.subscriptionExpiresAt || null,
+      };
+      subscription = getSubscriptionState(subFields);
 
       pruneCache(now);
       sessionCache.set(userId, {
         sid: activeSid,
         expiresAtMs,
         lastDbWriteMs,
+        subFields,
         cachedAt: now,
       });
     }
@@ -134,6 +144,7 @@ async function authMiddleware(req, res, next) {
     }
 
     req.user = decoded;
+    req.subscription = subscription;
     return next();
   } catch (err) {
     console.error('[AuthMiddleware] Session check error:', err.message);

@@ -12,6 +12,7 @@ const historyRoutes = require('./routes/historyRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const authRoutes = require('./routes/authRoutes');
 const collectionRoutes = require('./routes/collectionRoutes');
+const subscriptionRoutes = require('./routes/subscriptionRoutes');
 const authMiddleware = require('./middleware/authMiddleware');
 const { userApiLimiter } = require('./middleware/usageGuard');
 const verifyPlayIntegrity = require('./middleware/integrityMiddleware');
@@ -156,8 +157,8 @@ app.use('/api/', verifyPlayIntegrity);
 // Per-user API Rate Limiter (protects against single-account abuse without blocking shared Wi-Fi IPs)
 app.use('/api/', userApiLimiter);
 
-// Prevent browsers/proxies/CDNs from caching sensitive quiz/history/AI/collection payloads on disk
-app.use(['/api/quizzes', '/api/history', '/api/ai', '/api/collections'], (req, res, next) => {
+// Prevent browsers/proxies/CDNs from caching sensitive quiz/history/AI/collection/subscription payloads on disk
+app.use(['/api/quizzes', '/api/history', '/api/ai', '/api/collections', '/api/subscription'], (req, res, next) => {
   res.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
   res.set('Pragma', 'no-cache');
   res.set('Expires', '0');
@@ -170,6 +171,7 @@ app.use('/api/history', historyRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/collections', collectionRoutes);
+app.use('/api/subscription', subscriptionRoutes);
 
 // Error Handling Middleware
 app.use((err, req, res, next) => {

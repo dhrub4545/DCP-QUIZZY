@@ -3,6 +3,7 @@ const Collection = require('../models/Collection');
 const Quiz = require('../models/Quiz');
 const { watermarkQuestion } = require('../utils/watermark');
 const { checkAndRecordQuestionQuota } = require('../middleware/usageGuard');
+const { getFreeQuizId, isQuizUnlocked, sendSubscriptionRequired } = require('../utils/subscription');
 
 const MAX_COLLECTIONS_PER_USER = 10;
 const MAX_ITEMS_PER_COLLECTION = 500;
@@ -321,7 +322,16 @@ const getCollectionById = async (req, res) => {
       });
     }
 
-    const uniqueQuizIds = [...new Set(items.map((it) => String(it.quizId)).filter(isValidObjectId))];
+    const freeQuizId = await getFreeQuizId();
+    const accessibleItems = items.filter((it) => isQuizUnlocked(it.quizId, req.subscription, freeQuizId));
+    if (accessibleItems.length === 0) {
+      return sendSubscriptionRequired(
+        res,
+        'Saved questions in this collection require an active 3-month or 6-month subscription.'
+      );
+    }
+
+    const uniqueQuizIds = [...new Set(accessibleItems.map((it) => String(it.quizId)).filter(isValidObjectId))];
     const quizzes = await Quiz.find(
       { _id: { $in: uniqueQuizIds } },
       'title subject questions'
@@ -341,7 +351,7 @@ const getCollectionById = async (req, res) => {
     }
 
     const hydrated = [];
-    for (const it of items) {
+    for (const it of accessibleItems) {
       const entry = quizMap.get(String(it.quizId));
       if (!entry) continue;
 

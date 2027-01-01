@@ -25,11 +25,14 @@ import {
   CheckCircle2,
   DownloadCloud,
   RefreshCw,
+  Crown,
+  Ticket,
 } from 'lucide-react-native';
-import { changePasswordApi, fetchHistoryApi, logoutApi, setAuthToken } from '../services/api';
+import { changePasswordApi, fetchHistoryApi, fetchSubscriptionStatusApi, logoutApi, setAuthToken } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import BottomTabBar from '../components/BottomTabBar';
 import UpdateModal from '../components/UpdateModal';
+import SubscriptionModal from '../components/SubscriptionModal';
 import {
   checkForAppUpdate,
   getInstalledAppVersion,
@@ -83,6 +86,23 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
   const [otaModalVisible, setOtaModalVisible] = useState(false);
   const [otaStatusText, setOtaStatusText] = useState('');
 
+  // Subscription State (verified from backend)
+  const [subscription, setSubscription] = useState(profileUser?.subscription || null);
+  const [subModalVisible, setSubModalVisible] = useState(false);
+
+  const loadSubscription = async () => {
+    try {
+      const res = await fetchSubscriptionStatusApi();
+      if (res?.subscription) {
+        setSubscription(res.subscription);
+        const current = getCachedUserProfile() || profileUser;
+        setCachedUserProfile({ ...current, subscription: res.subscription });
+      }
+    } catch (err) {
+      console.warn('Subscription status notice:', err.message);
+    }
+  };
+
   const loadProfileStats = async () => {
     try {
       const data = await fetchHistoryApi();
@@ -115,6 +135,7 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
         setAvgScore(Math.round(totalAcc / history.length));
       }
       loadProfileStats();
+      loadSubscription();
       getLastOtaCheckTime().then((ts) => {
         if (ts) {
           setOtaStatusText(`Last checked: ${new Date(ts).toLocaleDateString()}`);
@@ -278,6 +299,61 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
           </View>
         </View>
 
+        {/* Subscription Card (Promo Code Activation Only) */}
+        <View style={[styles.cardSection, isGlass && styles.cardSectionGlass]}>
+          <View style={styles.cardHeaderRow}>
+            {subscription?.isActive ? (
+              <Crown size={18} color="#f59e0b" style={{ marginRight: 6 }} />
+            ) : (
+              <Lock size={18} color={isGlass ? '#4f46e5' : '#a5b4fc'} style={{ marginRight: 6 }} />
+            )}
+            <Text style={[styles.cardHeaderTitle, isGlass && { color: '#0f172a' }]}>Subscription</Text>
+            <View
+              style={{
+                marginLeft: 'auto',
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 999,
+                backgroundColor: subscription?.isActive ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: '800',
+                  color: subscription?.isActive ? '#059669' : '#d97706',
+                }}
+              >
+                {subscription?.isActive ? `${subscription.daysRemaining}d left` : 'LOCKED'}
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.cardHeaderSub, isGlass && { color: '#64748b' }]}>
+            {subscription?.isActive
+              ? `${subscription.label} • Valid until ${new Date(subscription.expiresAt).toLocaleDateString()}`
+              : 'Free Plan: Only 1 quiz unlocked. Enter a 3-month or 6-month promo code to unlock everything.'}
+          </Text>
+          <TouchableOpacity
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
+              backgroundColor: isGlass ? '#4f46e5' : '#6366f1',
+              paddingVertical: 11,
+              borderRadius: 10,
+              marginTop: 10,
+            }}
+            onPress={() => setSubModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ticket size={15} color="#ffffff" />
+            <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 13.5 }}>
+              {subscription?.isActive ? 'Extend with Promo Code' : 'Activate with Promo Code'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Change Password Card */}
         <View style={[styles.cardSection, isGlass && styles.cardSectionGlass]}>
           <View style={styles.cardHeaderRow}>
@@ -432,6 +508,18 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
           onTabPress={handleTabPress}
         />
       )}
+
+      {/* Subscription Promo Code Modal */}
+      <SubscriptionModal
+        visible={subModalVisible}
+        subscription={subscription}
+        onClose={() => setSubModalVisible(false)}
+        onSubscriptionUpdated={(nextSub) => {
+          setSubscription(nextSub);
+          const current = getCachedUserProfile() || profileUser;
+          setCachedUserProfile({ ...current, subscription: nextSub });
+        }}
+      />
     </SafeAreaView>
   );
 }
