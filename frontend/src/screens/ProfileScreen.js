@@ -26,7 +26,7 @@ import {
   DownloadCloud,
   RefreshCw,
 } from 'lucide-react-native';
-import { changePasswordApi, fetchHistoryApi, setAuthToken } from '../services/api';
+import { changePasswordApi, fetchHistoryApi, logoutApi, setAuthToken } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import BottomTabBar from '../components/BottomTabBar';
 import UpdateModal from '../components/UpdateModal';
@@ -197,12 +197,16 @@ function ProfileScreen({ navigation, route, onTabPress, isActiveTab, onReady, hi
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: () => {
-            setAuthToken(null);
-            navigation.reset({
-              index: 0,
-              routes: [{ name: 'Login' }],
-            });
+          onPress: async () => {
+            try {
+              await logoutApi();
+            } finally {
+              setAuthToken(null);
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Login' }],
+              });
+            }
           },
         },
       ]

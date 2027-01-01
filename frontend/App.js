@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Platform, StyleSheet } from 'react-native';
+import { View, Text, Platform, StyleSheet, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -8,6 +8,8 @@ import * as ScreenCapture from 'expo-screen-capture';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import UpdateModal from './src/components/UpdateModal';
 import { checkForAppUpdate } from './src/services/otaUpdateService';
+import { ensureDeviceId } from './src/utils/deviceId';
+import { checkSessionApi, getAuthToken } from './src/services/api';
 
 import LoginScreen from './src/screens/LoginScreen';
 import MainScreen from './src/screens/MainScreen';
@@ -151,12 +153,38 @@ function ScreenCaptureGuard() {
   return null;
 }
 
+function SessionGuard() {
+  useEffect(() => {
+    ensureDeviceId().catch(() => {});
+
+    const ping = () => {
+      if (getAuthToken()) {
+        checkSessionApi().catch(() => {});
+      }
+    };
+
+    // Gentle 5-min foreground heartbeat keeps active session lock warm while reading
+    const interval = setInterval(ping, 5 * 60 * 1000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') ping();
+    });
+
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, []);
+
+  return null;
+}
+
 export default function App() {
   return (
     <GlobalErrorBoundary>
       <SafeAreaProvider>
         <ThemeProvider>
           <ScreenCaptureGuard />
+          <SessionGuard />
           <AppNavigator />
           <OtaUpdateController />
         </ThemeProvider>

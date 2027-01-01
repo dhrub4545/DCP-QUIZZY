@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import axios from 'axios';
 import { assertSecureUrl, getSecurityHeaders } from '../utils/security';
+import { ensureDeviceId, getCachedDeviceId } from '../utils/deviceId';
 
 let authToken = null;
 
@@ -64,6 +65,10 @@ api.interceptors.request.use((config) => {
   Object.keys(secHeaders).forEach((k) => {
     config.headers[k] = secHeaders[k];
   });
+  const deviceId = getCachedDeviceId();
+  if (deviceId) {
+    config.headers['X-Device-Id'] = deviceId;
+  }
   return config;
 }, (error) => {
   return Promise.reject(error);
@@ -84,7 +89,10 @@ api.interceptors.response.use(
 
 // Auth APIs
 export const registerApi = async (userData) => {
-  const response = await api.post('/auth/register', userData);
+  const deviceId = await ensureDeviceId();
+  const response = await api.post('/auth/register', userData, {
+    headers: { 'X-Device-Id': deviceId },
+  });
   if (response.data?.token) {
     setAuthToken(response.data.token);
   }
@@ -92,10 +100,30 @@ export const registerApi = async (userData) => {
 };
 
 export const loginApi = async (credentials) => {
-  const response = await api.post('/auth/login', credentials);
+  const deviceId = await ensureDeviceId();
+  const response = await api.post('/auth/login', credentials, {
+    headers: { 'X-Device-Id': deviceId },
+  });
   if (response.data?.token) {
     setAuthToken(response.data.token);
   }
+  return response.data;
+};
+
+export const logoutApi = async () => {
+  if (!authToken) return { success: true };
+  try {
+    const response = await api.post('/auth/logout');
+    return response.data;
+  } catch (err) {
+    // Always let client finish logging out locally even if offline or token expired
+    return { success: false, message: err.message };
+  }
+};
+
+export const checkSessionApi = async () => {
+  if (!authToken) return null;
+  const response = await api.get('/auth/session');
   return response.data;
 };
 

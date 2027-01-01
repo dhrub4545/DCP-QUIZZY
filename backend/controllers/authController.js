@@ -2,10 +2,25 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { generateToken } = require('../utils/jwt');
+const authMiddleware = require('../middleware/authMiddleware');
+
+const SESSION_IDLE_TIMEOUT_MS = authMiddleware.SESSION_IDLE_TIMEOUT_MS || 30 * 60 * 1000;
 
 // Legacy sha256 fallback helper for existing users
 function legacySha256(password) {
   return crypto.createHash('sha256').update(password).digest('hex');
+}
+
+function getDeviceId(req) {
+  const raw = req.headers?.['x-device-id'] || req.body?.deviceId || null;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 128) return null;
+  return trimmed;
+}
+
+function createSessionId() {
+  return crypto.randomBytes(16).toString('hex');
 }
 
 exports.register = async (req, res) => {
@@ -28,18 +43,31 @@ exports.register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
+    const now = new Date();
+    const sessionId = createSessionId();
+    const deviceId = getDeviceId(req);
+
     const user = new User({
       name: name.trim(),
       email: email.toLowerCase().trim(),
-      passwordHash
+      passwordHash,
+      activeSessionId: sessionId,
+      activeDeviceId: deviceId,
+      activeLastSeenAt: now,
+      activeSessionExpiresAt: new Date(now.getTime() + SESSION_IDLE_TIMEOUT_MS),
     });
 
     await user.save();
 
+    if (authMiddleware.invalidateSessionCache) {
+      authMiddleware.invalidateSessionCache(user._id);
+    }
+
     const token = generateToken({
       id: user._id.toString(),
       name: user.name,
-      email: user.email
+      email: user.email,
+      sid: sessionId,
     });
 
     return res.status(201).json({
@@ -88,10 +116,58 @@ exports.login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
+    const now = new Date();
+    const sessionId = createSessionId();
+    const deviceId = getDeviceId(req);
+    const nextExpiry = new Date(now.getTime() + SESSION_IDLE_TIMEOUT_MS);
+
+    // Atomic single-active-session lock:
+    // Allow login only when no active session exists, the previous session expired from inactivity,
+    // or the exact same app install (matching deviceId) is signing back in.
+    const allowedConditions = [
+      { activeSessionId: null },
+      { activeSessionId: { $exists: false } },
+      { activeSessionExpiresAt: null },
+      { activeSessionExpiresAt: { $lte: now } },
+    ];
+    if (deviceId) {
+      allowedConditions.push({ activeDeviceId: deviceId });
+    }
+
+    const lockedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        $or: allowedConditions,
+      },
+      {
+        $set: {
+          activeSessionId: sessionId,
+          activeDeviceId: deviceId,
+          activeLastSeenAt: now,
+          activeSessionExpiresAt: nextExpiry,
+        },
+      },
+      { new: true }
+    );
+
+    if (!lockedUser) {
+      return res.status(409).json({
+        success: false,
+        code: 'ACCOUNT_ALREADY_ACTIVE',
+        message:
+          'This account is already online on another device or app. Please log out from that device first, or wait up to 30 minutes after inactivity.',
+      });
+    }
+
+    if (authMiddleware.invalidateSessionCache) {
+      authMiddleware.invalidateSessionCache(user._id);
+    }
+
     const token = generateToken({
       id: user._id.toString(),
       name: user.name,
-      email: user.email
+      email: user.email,
+      sid: sessionId,
     });
 
     return res.status(200).json({
@@ -107,6 +183,52 @@ exports.login = async (req, res) => {
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
+};
+
+exports.logout = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const sid = req.user?.sid;
+    if (!userId || !sid) {
+      return res.status(200).json({ success: true, message: 'Logged out.' });
+    }
+
+    await User.updateOne(
+      { _id: userId, activeSessionId: sid },
+      {
+        $set: {
+          activeSessionId: null,
+          activeDeviceId: null,
+          activeLastSeenAt: null,
+          activeSessionExpiresAt: null,
+        },
+      }
+    );
+
+    if (authMiddleware.invalidateSessionCache) {
+      authMiddleware.invalidateSessionCache(userId);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Logged out successfully.',
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Lightweight foreground heartbeat / session check (authMiddleware extends rolling idle TTL)
+exports.checkSession = async (req, res) => {
+  return res.status(200).json({
+    success: true,
+    active: true,
+    user: {
+      id: req.user.id,
+      name: req.user.name,
+      email: req.user.email,
+    },
+  });
 };
 
 exports.changePassword = async (req, res) => {

@@ -61,7 +61,7 @@ app.use(compression());
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Play-Integrity-Token', 'X-App-Platform', 'X-App-Version']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Device-Id', 'X-Play-Integrity-Token', 'X-App-Platform', 'X-App-Version']
 }));
 
 // Payload parsing with safe limits (prevents payload DoS)
