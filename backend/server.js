@@ -4,6 +4,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const Quiz = require('./models/Quiz');
 const quizRoutes = require('./routes/quizRoutes');
@@ -14,9 +15,11 @@ const authMiddleware = require('./middleware/authMiddleware');
 const { userApiLimiter } = require('./middleware/usageGuard');
 const verifyPlayIntegrity = require('./middleware/integrityMiddleware');
 
-// Connect to MongoDB and run topic indexing synchronization
-connectDB().then(() => {
-  syncQuizTopics();
+// Connect to MongoDB and run topic indexing synchronization (never crashes serverless runtime)
+connectDB().then((conn) => {
+  if (conn) {
+    syncQuizTopics();
+  }
 });
 
 // Startup helper: ensure all existing quizzes have their lightweight `topics` field indexed
@@ -57,7 +60,7 @@ app.use(compression());
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Play-Integrity-Token', 'X-App-Platform', 'X-App-Version']
 }));
 
 // Payload parsing with safe limits (prevents payload DoS)
@@ -127,6 +130,21 @@ app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/ai/', aiLimiter);
 app.use('/api/', apiLimiter);
+
+// Ensure MongoDB connection is ready on serverless cold starts / after transient drops
+app.use('/api/', async (req, res, next) => {
+  if (req.method === 'OPTIONS' || mongoose.connection.readyState === 1) {
+    return next();
+  }
+  const conn = await connectDB();
+  if (!conn && mongoose.connection.readyState !== 1) {
+    return res.status(503).json({
+      success: false,
+      message: 'Database temporarily unavailable. Please try again shortly.'
+    });
+  }
+  next();
+});
 
 // JWT Security Verification Middleware (strict auth on protected APIs)
 app.use(authMiddleware);

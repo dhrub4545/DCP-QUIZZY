@@ -12,9 +12,31 @@
 const PACKAGE_NAME = process.env.PLAY_INTEGRITY_PACKAGE_NAME || 'com.dhrub4545.quizzy';
 const REQUIRE_INTEGRITY = process.env.REQUIRE_PLAY_INTEGRITY === 'true';
 
-// Short in-memory cache of verified tokens (5 min TTL) to avoid calling Google on every chunk request
+// Short bounded in-memory cache of verified tokens (5 min TTL) to avoid calling Google on every chunk request
 const verifiedTokenCache = new Map();
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_SIZE = 5000;
+const MAX_TOKEN_AGE_MS = 10 * 60 * 1000;
+
+if (REQUIRE_INTEGRITY && !process.env.PLAY_INTEGRITY_ACCESS_TOKEN) {
+  console.warn(
+    '[Play Integrity] REQUIRE_PLAY_INTEGRITY=true but PLAY_INTEGRITY_ACCESS_TOKEN is missing. Android API requests will be rejected until configured.'
+  );
+}
+
+function pruneTokenCache(now) {
+  if (verifiedTokenCache.size < MAX_CACHE_SIZE) return;
+  for (const [k, ts] of verifiedTokenCache.entries()) {
+    if (now - ts >= CACHE_TTL_MS) {
+      verifiedTokenCache.delete(k);
+    }
+  }
+  while (verifiedTokenCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = verifiedTokenCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    verifiedTokenCache.delete(oldestKey);
+  }
+}
 
 async function decodePlayIntegrityToken(integrityToken) {
   const accessToken = process.env.PLAY_INTEGRITY_ACCESS_TOKEN;
@@ -44,16 +66,18 @@ function isVerdictTrusted(payload) {
   if (!payload) return false;
   const appOk = payload.appIntegrity?.appRecognitionVerdict === 'PLAY_RECOGNIZED';
   const pkgOk = payload.requestDetails?.requestPackageName === PACKAGE_NAME;
+  const timestampMs = Number(payload.requestDetails?.timestampMillis || 0);
+  const freshOk = timestampMs > 0 && Math.abs(Date.now() - timestampMs) <= MAX_TOKEN_AGE_MS;
   const deviceVerdicts = payload.deviceIntegrity?.deviceRecognitionVerdict || [];
   const deviceOk =
     deviceVerdicts.includes('MEETS_DEVICE_INTEGRITY') ||
     deviceVerdicts.includes('MEETS_STRONG_INTEGRITY');
 
-  return Boolean(appOk && pkgOk && deviceOk);
+  return Boolean(appOk && pkgOk && freshOk && deviceOk);
 }
 
 async function verifyPlayIntegrity(req, res, next) {
-  if (!REQUIRE_INTEGRITY) {
+  if (!REQUIRE_INTEGRITY || req.method === 'OPTIONS') {
     return next();
   }
 
@@ -76,8 +100,9 @@ async function verifyPlayIntegrity(req, res, next) {
     });
   }
 
+  const now = Date.now();
   const cachedAt = verifiedTokenCache.get(token);
-  if (cachedAt && Date.now() - cachedAt < CACHE_TTL_MS) {
+  if (cachedAt && now - cachedAt < CACHE_TTL_MS) {
     return next();
   }
 
@@ -91,7 +116,8 @@ async function verifyPlayIntegrity(req, res, next) {
       });
     }
 
-    verifiedTokenCache.set(token, Date.now());
+    pruneTokenCache(now);
+    verifiedTokenCache.set(token, now);
     return next();
   } catch (err) {
     console.error('[Play Integrity] Verification error:', err.message);
