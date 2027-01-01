@@ -3,10 +3,12 @@
  * Plaintext promo codes are printed ONCE on creation; MongoDB stores only SHA-256 hashes.
  *
  * Usage (from backend/):
- *   node scripts/managePromoCodes.js create --months=3 --count=5 --maxUses=1 --label="Batch A"
- *   node scripts/managePromoCodes.js create --months=6 --code=QUIZZY6M2027 --maxUses=50 --label="Launch"
+ *   node scripts/managePromoCodes.js create --months=3 --count=5 --label="Batch A"
+ *   node scripts/managePromoCodes.js create --months=6 --code=QUIZZY6M2027 --label="Launch"
  *   node scripts/managePromoCodes.js list
  *   node scripts/managePromoCodes.js deactivate --id=<promoId>
+ *
+ * Every promo code is strictly SINGLE-USE (1 redemption total across all users).
  */
 require('dotenv').config();
 const crypto = require('crypto');
@@ -46,7 +48,7 @@ function generateCode(months) {
       if (months !== 3 && months !== 6) {
         throw new Error('--months must be 3 or 6');
       }
-      const maxUses = Math.max(1, parseInt(args.maxUses, 10) || 1);
+      const maxUses = 1; // Strictly single-use only
       const count = args.code ? 1 : Math.min(100, Math.max(1, parseInt(args.count, 10) || 1));
       const label = typeof args.label === 'string' ? args.label.trim() : '';
       const expiresAt = args.expires ? new Date(args.expires) : null;
@@ -73,7 +75,7 @@ function generateCode(months) {
 
       console.log('\n=== CREATED PROMO CODES (SAVE NOW — NOT STORED IN PLAINTEXT) ===');
       generated.forEach((g) => {
-        console.log(`${g.code}  |  ${g.months} months  |  maxUses=${g.maxUses}  |  id=${g.id}  ${g.label ? `| ${g.label}` : ''}`);
+        console.log(`${g.code}  |  ${g.months} months  |  single-use  |  id=${g.id}  ${g.label ? `| ${g.label}` : ''}`);
       });
       console.log('');
     } else if (cmd === 'list') {

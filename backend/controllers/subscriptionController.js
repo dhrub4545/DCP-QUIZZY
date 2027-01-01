@@ -59,32 +59,29 @@ const redeemPromoCode = async (req, res) => {
     const now = new Date();
     const userObjId = new mongoose.Types.ObjectId(String(userId));
 
-    // Step 1: Atomic, race-proof claim of the promo code
+    // Step 1: Atomic, race-proof STRICT SINGLE-USE claim of the promo code
+    // Immediately marks usedCount=1 and isActive=false so no other user (or retry) can reuse it.
     const claimed = await PromoCode.findOneAndUpdate(
       {
         codeHash,
         isActive: true,
-        $and: [
-          { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
-          { $expr: { $lt: ['$usedCount', '$maxUses'] } },
-        ],
-        'redeemedBy.userId': { $ne: userObjId },
+        usedCount: 0,
+        $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
       },
       {
-        $inc: { usedCount: 1 },
+        $set: { isActive: false, usedCount: 1 },
         $push: { redeemedBy: { userId: userObjId, redeemedAt: now } },
       },
       { new: true }
     );
 
     if (!claimed) {
-      // Give a clear message without leaking whether a code exists for others
-      const existing = await PromoCode.findOne({ codeHash }, 'isActive usedCount maxUses expiresAt redeemedBy.userId').lean();
+      const existing = await PromoCode.findOne({ codeHash }, 'isActive usedCount expiresAt').lean();
       if (existing) {
-        if (existing.redeemedBy?.some((r) => String(r.userId) === String(userId))) {
+        if (existing.usedCount >= 1) {
           return res.status(409).json({
             success: false,
-            message: 'You have already redeemed this promo code.',
+            message: 'This promo code has already been used.',
           });
         }
         if (!existing.isActive) {
@@ -97,12 +94,6 @@ const redeemPromoCode = async (req, res) => {
           return res.status(400).json({
             success: false,
             message: 'This promo code has expired.',
-          });
-        }
-        if (existing.usedCount >= existing.maxUses) {
-          return res.status(400).json({
-            success: false,
-            message: 'This promo code has already reached its usage limit.',
           });
         }
       }
@@ -119,7 +110,7 @@ const redeemPromoCode = async (req, res) => {
       await PromoCode.updateOne(
         { _id: claimed._id },
         {
-          $inc: { usedCount: -1 },
+          $set: { isActive: true, usedCount: 0 },
           $pull: { redeemedBy: { userId: userObjId } },
         }
       );
